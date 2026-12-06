@@ -6,4 +6,4 @@ pub mod domain;
 pub mod infrastructure;
 pub mod middleware;
 pub mod scheduler;
-pub mod state;
+pub mod authentication;

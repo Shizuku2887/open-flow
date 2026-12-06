@@ -1,0 +1,64 @@
+use super::{auth, protected, restricted};
+use axum::{Router, http::StatusCode, routing::get};
+use axum_login::{
+    AuthManagerLayerBuilder,
+    require::{PermissionsPredicate, RedirectHandler, Require, SimpleResponseHandler},
+};
+use sqlx::SqlitePool;
+use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer, cookie::time::Duration};
+
+use crate::{
+    authentication::backend::Backend,
+    config::setting::{DatabaseConfig, ServerConfig},
+};
+
+pub struct App {
+    db: SqlitePool,
+}
+
+impl App {
+    pub async fn new(url: String) -> Result<Self, Box<dyn std::error::Error>> {
+        let db = SqlitePool::connect(&url).await?;
+        sqlx::migrate!().run(&db).await?;
+
+        Ok(Self { db })
+    }
+
+    pub async fn serve(self, server: ServerConfig) -> Result<(), Box<dyn std::error::Error>> {
+        let session_store = MemoryStore::default();
+        let session_layer = SessionManagerLayer::new(session_store)
+            .with_secure(false)
+            .with_expiry(Expiry::OnInactivity(Duration::days(1)));
+
+        let backend = Backend::new(self.db);
+        let auth_layer = AuthManagerLayerBuilder::new(backend, session_layer).build();
+
+        let unauthorized_handler = SimpleResponseHandler::text(StatusCode::FORBIDDEN, "Forbidden");
+
+        let restricted_require = Require::<Backend>::builder()
+            .decision(PermissionsPredicate::new().with_permissions(["restricted.read"]))
+            .unauthenticated(RedirectHandler::new().login_url("/login"))
+            .unauthorized(unauthorized_handler.clone())
+            .build();
+
+        let protected_require = Require::<Backend>::builder()
+            .decision(PermissionsPredicate::new().with_permissions(["protected.read"]))
+            .unauthenticated(RedirectHandler::new().login_url("/login"))
+            .unauthorized(unauthorized_handler)
+            .build();
+
+        let app = restricted::router()
+            .route_layer(restricted_require)
+            .merge(protected::router())
+            .route_layer(protected_require)
+            .merge(auth::router())
+            .layer(auth_layer);
+
+        let addr = [server.host, server.port].join(":");
+        let listener = tokio::net::TcpListener::bind(addr).await?;
+
+        axum::serve(listener, app).await?;
+
+        Ok(())
+    }
+}

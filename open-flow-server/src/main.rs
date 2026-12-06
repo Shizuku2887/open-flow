@@ -1,4 +1,4 @@
-use open_flow_server::{api::router, config::{loader, setting::Settings}, infrastructure::database, state::AppState};
+use open_flow_server::{api::app::{self, App}, config::{loader, setting::Settings}, infrastructure::database};
 use tracing::info;
 
 #[tokio::main]
@@ -17,22 +17,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     "#);
     
     // 2. 加载配置
-    loader::load_info().expect("Info loaded failed");
-    let config: Settings = loader::load_settings().expect("Config loaded failed");
+    // loader::load_info().expect("Info loaded failed");
+    // let config: Settings = loader::load_settings().expect("Config loaded failed");
+
     // 3. 初始化数据库
-    let database_config = config.database;
-    let pool = database::init(database_config).await?;
+    // let database_config = config.database;
+    // let pool = database::init(database_config).await?;
     // 4. 创建应用状态
-    let state = AppState {
-        db: pool,
-    };
-    // 5. 注册路由
-    let app = router::init(state).await?;
-    let addr = [config.server.host,config.server.port].join(":");
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    
-    // 6. 启动 HTTP 服务
-    axum::serve(listener, app).await?;
+    // let state = AppState {
+    //     db: pool,
+    // };
+    // 5. 启动路由服务
+    // app::init(state,config.server).await?;
+    // App::new(config.database.url).await?;
 
     Ok(())
 }
