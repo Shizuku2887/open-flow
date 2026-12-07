@@ -1,15 +1,15 @@
 use super::{auth, protected, restricted};
-use axum::{Router, http::StatusCode, routing::get};
+use axum::http::StatusCode;
 use axum_login::{
     AuthManagerLayerBuilder,
     require::{PermissionsPredicate, RedirectHandler, Require, SimpleResponseHandler},
 };
 use sqlx::SqlitePool;
 use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer, cookie::time::Duration};
+use tracing::info;
 
 use crate::{
-    authentication::backend::Backend,
-    config::setting::{DatabaseConfig, ServerConfig},
+    authentication::backend::Backend, config::setting::{DatabaseConfig, ServerConfig}, infrastructure::database,
 };
 
 pub struct App {
@@ -17,9 +17,8 @@ pub struct App {
 }
 
 impl App {
-    pub async fn new(url: String) -> Result<Self, Box<dyn std::error::Error>> {
-        let db = SqlitePool::connect(&url).await?;
-        sqlx::migrate!().run(&db).await?;
+    pub async fn new(database_config: &DatabaseConfig) -> Result<Self, Box<dyn std::error::Error>> {
+        let db = database::init(database_config).await?;
 
         Ok(Self { db })
     }
@@ -55,7 +54,10 @@ impl App {
             .layer(auth_layer);
 
         let addr = [server.host, server.port].join(":");
-        let listener = tokio::net::TcpListener::bind(addr).await?;
+        let listener = tokio::net::TcpListener::bind(&addr).await?;
+
+        info!("Serve run successfully");
+        info!("Serve run on {}",&addr);
 
         axum::serve(listener, app).await?;
 

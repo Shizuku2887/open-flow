@@ -43,14 +43,14 @@ create table if not exists groups_permissions (
 insert into users (username, password)
 values (
     'ferris',
-    '$argon2id$v=19$m=19456,t=2,p=1$VE0e3g7DalWHgDwou3nuRA$uC6TER156UQpk0lNQ5+jHM0l5poVjPA1he/Tyn9J4Zw'
+    '$argon2id$v=19$m=65536,t=3,p=1$INHB0lnWi2EGEVqZuTbRJw$ShMkDUZ5+56EEkukkO4L1E+rFI0crKm1NLrhxfhtRig'
 );
 
 -- Insert "admin" user.
 insert into users (username, password)
 values (
     'admin',
-    '$argon2id$v=19$m=19456,t=2,p=1$VE0e3g7DalWHgDwou3nuRA$uC6TER156UQpk0lNQ5+jHM0l5poVjPA1he/Tyn9J4Zw'
+    '$argon2id$v=19$m=65536,t=3,p=1$INHB0lnWi2EGEVqZuTbRJw$ShMkDUZ5+56EEkukkO4L1E+rFI0crKm1NLrhxfhtRig'
 );
 
 -- Insert "users" and "superusers" groups.

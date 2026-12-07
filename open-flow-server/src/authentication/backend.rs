@@ -29,6 +29,9 @@ pub enum Error {
 
     #[error(transparent)]
     TaskJoin(#[from] task::JoinError),
+
+    #[error(transparent)]
+    PasswordHash(#[from] argon2::password_hash::Error),
 }
 
 impl AuthnBackend for Backend {
@@ -43,9 +46,17 @@ impl AuthnBackend for Backend {
         let user = select_user_by_username(&self.db , creds.username).await?;
 
         task::spawn_blocking(move || {
-            Ok(user.filter(|user| {
-                verify_password(creds.password.as_bytes(), &user.password()).is_ok()
-            }))
+            match user {
+                Some(user) => {
+                    if verify_password(creds.password.as_bytes(), &user.password())? {
+                        Ok(Some(user))
+                    } else {
+                        Ok(None)
+                    }
+                }
+                None => Ok(None),                
+            }
+
         })
         .await?
     }

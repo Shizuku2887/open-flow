@@ -1,10 +1,16 @@
-use open_flow_server::{api::app::{self, App}, config::{loader, setting::Settings}, infrastructure::database};
+use open_flow_server::{api::app::App, config::{loader, setting::Settings}};
 use tracing::info;
+use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. 初始化日志
-    tracing_subscriber::fmt().init();
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::new("debug")
+        )
+        .init();
+    
     info!(r#"
    ____                   ______ _               
   / __ \                 |  ____| |              
@@ -17,19 +23,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     "#);
     
     // 2. 加载配置
-    // loader::load_info().expect("Info loaded failed");
-    // let config: Settings = loader::load_settings().expect("Config loaded failed");
+    loader::load_info().expect("Info loaded failed");
+    let config: Settings = loader::load_settings().expect("Config loaded failed");
 
-    // 3. 初始化数据库
-    // let database_config = config.database;
-    // let pool = database::init(database_config).await?;
-    // 4. 创建应用状态
-    // let state = AppState {
-    //     db: pool,
-    // };
-    // 5. 启动路由服务
-    // app::init(state,config.server).await?;
-    // App::new(config.database.url).await?;
+    // 3. 启动服务
+    App::new(&config.database).await?.serve(config.server).await?;
 
     Ok(())
 }

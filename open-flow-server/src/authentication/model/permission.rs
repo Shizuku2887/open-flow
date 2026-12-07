@@ -1,6 +1,7 @@
+use serde::Serialize;
 use sqlx::prelude::FromRow;
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash, FromRow)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash, FromRow, Serialize)]
 pub struct Permission {
     pub name: String,
 }
