@@ -9,7 +9,31 @@ const routes = [
     name: 'main',
     component: MainLayout,
     children: [
-      
+      {
+        path: '',
+        name: 'home',
+        component: () => import('@/modules/home/views/HomeView.vue'),
+      },
+      {
+        path: 'devices/match',
+        name: 'device-match',
+        component: () => import('@/modules/device/views/DeviceMatchView.vue'),
+      },
+      {
+        path: 'devices',
+        name: 'device-manage',
+        component: () => import('@/modules/device/views/DeviceManageView.vue'),
+      },
+      {
+        path: 'users',
+        name: 'user-manage',
+        component: () => import('@/modules/user/views/UserManageView.vue'),
+      },
+      {
+        path: 'settings',
+        name: 'settings',
+        component: () => import('@/modules/settings/views/SettingsView.vue'),
+      },
     ]
   },
   {

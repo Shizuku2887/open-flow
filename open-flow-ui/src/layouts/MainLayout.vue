@@ -3,10 +3,10 @@ import { RouterLink, RouterView } from 'vue-router'
 import { Home, Radar, MonitorSmartphone, Users, Settings } from 'lucide-vue-next'
 
 const navItems = [
-  { label: '首页', to: '/', icon: Home, exact: true },
-  { label: '设备匹配', to: '/about', icon: Radar },
-  { label: '设备管理', to: '/about', icon: MonitorSmartphone },
-  { label: '用户管理', to: '/about', icon: Users },
+  { label: '首页', to: '/', icon: Home },
+  { label: '设备匹配', to: '/devices/match', icon: Radar },
+  { label: '设备管理', to: '/devices', icon: MonitorSmartphone },
+  { label: '用户管理', to: '/users', icon: Users },
 ]
 
 const linkClass = (active: boolean) =>
@@ -22,6 +22,7 @@ const iconClass = (active: boolean) =>
     'size-[18px] shrink-0 transition-colors duration-300',
     active ? 'text-blue-600' : 'text-slate-400 group-hover:text-slate-600',
   ].join(' ')
+
 </script>
 
 <template>
@@ -29,7 +30,7 @@ const iconClass = (active: boolean) =>
     <main class="relative flex min-h-screen w-full">
       <!-- 侧边栏：液态玻璃面板 -->
       <aside
-        class="sticky top-3 my-3 ml-3 flex h-[calc(100vh_-_1.5rem)] w-60 shrink-0 flex-col overflow-hidden rounded-[10px] border border-white/55 bg-white/30 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.35)] backdrop-blur-2xl backdrop-saturate-150">
+        class="sticky top-3 my-3 ml-3 flex h-[calc(100vh-1.5rem)] w-60 shrink-0 flex-col overflow-hidden rounded-[10px] border border-white/55 bg-white/30 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.35)] backdrop-blur-2xl backdrop-saturate-150">
         <!-- 折射：斜向镜面高光 + 顶部亮边 -->
         <div
           class="pointer-events-none absolute inset-0 rounded-[inherit] bg-[linear-gradient(135deg,rgba(255,255,255,0.5)_0%,rgba(255,255,255,0.08)_30%,rgba(255,255,255,0)_55%,rgba(255,255,255,0.16)_100%)]">
@@ -46,23 +47,24 @@ const iconClass = (active: boolean) =>
           <div class="my-4 h-px bg-white/60"></div>
 
           <nav class="flex flex-1 flex-col gap-1.5">
-            <RouterLink v-for="item in navItems" :key="item.label" v-slot="{ href, navigate, isActive, isExactActive }"
+            <RouterLink v-for="item in navItems" :key="item.label" v-slot="{ href, navigate, isExactActive }"
               :to="item.to" custom>
-              <a :href="href" :aria-current="(item.exact ? isExactActive : isActive) ? 'page' : undefined"
-                :class="linkClass(item.exact ? isExactActive : isActive)" @click="navigate">
+              <a :href="href" :aria-current="isExactActive ? 'page' : undefined"
+                :class="linkClass(isExactActive)" @click="navigate">
                 <span
                   class="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full from-sky-400 to-blue-500 transition-opacity duration-300"
-                  :class="(item.exact ? isExactActive : isActive) ? 'opacity-100' : 'opacity-0'"></span>
-                <component :is="item.icon" :class="iconClass(item.exact ? isExactActive : isActive)" />
+                  :class="isExactActive ? 'opacity-100' : 'opacity-0'"></span>
+                <component :is="item.icon" :class="iconClass(isExactActive)" />
                 <span>{{ item.label }}</span>
               </a>
             </RouterLink>
 
             <!-- 设置：吸附底部 -->
             <div class="mt-auto pt-4">
-              <RouterLink v-slot="{ href, navigate }" to="/" custom>
-                <a :href="href" :class="linkClass(false)" @click="navigate">
-                  <Settings :class="iconClass(false)" />
+              <RouterLink v-slot="{ href, navigate, isExactActive }" to="/settings" custom>
+                <a :href="href" :aria-current="isExactActive ? 'page' : undefined" :class="linkClass(isExactActive)"
+                  @click="navigate">
+                  <Settings :class="iconClass(isExactActive)" />
                   <span>设置</span>
                 </a>
               </RouterLink>
