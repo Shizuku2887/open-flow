@@ -1,10 +1,11 @@
 use super::{auth, protected, restricted};
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode, header};
 use axum_login::{
     AuthManagerLayerBuilder,
     require::{PermissionsPredicate, RedirectHandler, Require, SimpleResponseHandler},
 };
 use sqlx::SqlitePool;
+use tower_http::cors::CorsLayer;
 use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer, cookie::time::Duration};
 use tracing::info;
 
@@ -46,12 +47,32 @@ impl App {
             .unauthorized(unauthorized_handler)
             .build();
 
+        let cors = CorsLayer::new()
+            .allow_origin([
+                "http://localhost:2233".parse().unwrap(),
+                "http://127.0.0.1:2233".parse().unwrap(),
+            ])
+            .allow_methods([
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::PATCH,
+                Method::DELETE,
+                Method::OPTIONS,
+            ])
+            .allow_headers([
+                header::CONTENT_TYPE,
+                header::ACCEPT,
+            ])
+            .allow_credentials(true);
+
         let app = restricted::router()
             .route_layer(restricted_require)
             .merge(protected::router())
             .route_layer(protected_require)
             .merge(auth::router())
-            .layer(auth_layer);
+            .layer(auth_layer)
+            .layer(cors);
 
         let addr = [server.host, server.port].join(":");
         let listener = tokio::net::TcpListener::bind(&addr).await?;

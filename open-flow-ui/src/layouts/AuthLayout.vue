@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import LoginView from '@/modules/auth/views/LoginView.vue';
+import LoginFooterView from '@/modules/auth/views/LoginFooterView.vue';
+import LoginView from '@/modules/auth/views/LoginView.vue'
 </script>
 
 <template>
-  <header class="bg-amber-300 py-2 px-4">
-    <div>我是Header</div>
-  </header>
+  <div class="flex min-h-screen flex-col bg-white text-slate-900 antialiased">
+    <!-- 主体：铺满剩余高度，背景光与玻璃卡片由 LoginView 自己负责 -->
+    <main class="flex min-h-0 flex-1 flex-col">
+      <LoginView />
+    </main>
 
-  <main class="bg-red-400 flex flex-1 flex-col p-4 items-center justify-center">
-    <LoginView></LoginView>
-  </main>
-
-  <footer class="bg-blue-400 py-2 px-4">
-    <div>我是Footer</div>
-  </footer>
-  
+    <!-- 底栏：一行灰字，不抢焦点 -->
+    <footer class="shrink-0 border-t border-slate-100 px-5 py-2 sm:px-8">
+      <LoginFooterView />
+    </footer>
+  </div>
 </template>

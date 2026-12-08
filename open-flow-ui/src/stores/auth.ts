@@ -6,6 +6,7 @@ export const useAuthStore = defineStore('auth', () => {
   const initialized = ref(false)
   const isAuthenticated = ref(false)
   const user = ref(null)
+  const permission = ref(null)
 
   async function checkAuth() {
     if (initialized.value) {
@@ -29,6 +30,18 @@ export const useAuthStore = defineStore('auth', () => {
     initialized.value = true
   }
 
+  function setPermissions(data: any) {
+    permission.value = data
+  }
+
+  function getUser() {
+    return user.value
+  }
+
+  function getPermission(){
+    return permission.value
+  }
+
   function logout() {
     user.value = null
     isAuthenticated.value = false
@@ -39,8 +52,12 @@ export const useAuthStore = defineStore('auth', () => {
     initialized,
     isAuthenticated,
     user,
+    permission,
     checkAuth,
     setUser,
+    getUser,
+    setPermissions,
+    getPermission,
     logout,
   }
 })
