@@ -4,6 +4,8 @@ import { RouterLink } from 'vue-router'
 import { CheckCircle2, ClipboardCopy, KeyRound, MonitorSmartphone, RefreshCw } from 'lucide-vue-next'
 import { createPairing, fetchDevices, fetchPairings } from '@/modules/flow/api/flow'
 import type { FlowState, PairingCreate, PairingInfo } from '@/modules/flow/types/flow'
+import LiveBadge from '@/components/LiveBadge.vue'
+import { useLiveStore } from '@/stores/live'
 
 const devices = ref<FlowState[]>([])
 const pairings = ref<PairingInfo[]>([])
@@ -13,7 +15,9 @@ const error = ref('')
 const message = ref('')
 const busy = ref(false)
 
-let timer: ReturnType<typeof setInterval> | undefined
+const live = useLiveStore()
+let clock: ReturnType<typeof setInterval> | undefined
+let unsubscribers: Array<() => void> = []
 
 const boundDevices = computed(() => devices.value.filter((d) => d.bound))
 
@@ -114,18 +118,25 @@ function statusText(status: string): string {
 
 onMounted(async () => {
   await Promise.all([loadDevices(), loadPairings()])
-  timer = setInterval(async () => {
+  // 手机认领匹配码时后端会推 pairings / devices，不用再每 2 秒问一次
+  unsubscribers = [
+    live.subscribe('pairings', () => {
+      loadPairings()
+    }),
+    live.subscribe('devices', () => {
+      loadDevices()
+    }),
+  ]
+  // 只用来跑倒计时，不请求后端
+  clock = setInterval(() => {
     now.value = Date.now()
-    if (!active.value) return
-    await loadPairings()
-    if (activeStatus.value === 'claimed') {
-      await loadDevices()
-    }
-  }, 2000)
+  }, 1000)
 })
 
 onUnmounted(() => {
-  if (timer) clearInterval(timer)
+  if (clock) clearInterval(clock)
+  for (const unsubscribe of unsubscribers) unsubscribe()
+  unsubscribers = []
 })
 </script>
 
@@ -138,13 +149,16 @@ onUnmounted(() => {
           用 6 位匹配码把手机绑定到当前后台账号。绑定后手机上报的播放状态会带上归属，便于多账号区分。
         </p>
       </div>
-      <button
-        class="inline-flex items-center gap-1.5 rounded-[10px] border border-white/60 bg-white/60 px-3 py-2 text-xs font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] backdrop-blur transition hover:bg-white/80"
-        @click="loadDevices(); loadPairings()"
-      >
-        <RefreshCw class="size-3.5" />
-        刷新
-      </button>
+      <div class="flex items-center gap-3">
+        <LiveBadge />
+        <button
+          class="inline-flex items-center gap-1.5 rounded-[10px] border border-white/60 bg-white/60 px-3 py-2 text-xs font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] backdrop-blur transition hover:bg-white/80"
+          @click="loadDevices(); loadPairings()"
+        >
+          <RefreshCw class="size-3.5" />
+          刷新
+        </button>
+      </div>
     </div>
 
     <div

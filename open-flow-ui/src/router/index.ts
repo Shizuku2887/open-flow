@@ -1,7 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MainLayout from '../layouts/MainLayout.vue'
 import AuthLayout from '@/layouts/AuthLayout.vue'
+import SetupLayout from '@/layouts/SetupLayout.vue'
 import { useAuthStore } from '@/stores/auth.ts'
+import { useSetupStore } from '@/stores/setup.ts'
 
 const routes = [
   {
@@ -16,7 +18,6 @@ const routes = [
       },
       {
         path: 'flow',
-        // 流转已并入首页，旧链接仍可跳回
         redirect: '/',
       },
       {
@@ -47,6 +48,12 @@ const routes = [
     name: 'login',
     component: AuthLayout,
   },
+  {
+    // 初始化引导：只在项目管理员还没配置密码时可达
+    path: '/setup',
+    name: 'setup',
+    component: SetupLayout,
+  },
 ]
 
 const router = createRouter({
@@ -56,6 +63,24 @@ const router = createRouter({
 
 router.beforeEach(async (to,from) => {
   const authStore = useAuthStore()
+  const setupStore = useSetupStore()
+
+  // 管理员没配置密码时，什么都先别给看：一律先去初始化引导
+  await setupStore.ensure()
+
+  if (setupStore.needsSetup) {
+    if (to.name === 'setup') return true
+    return {
+      name: 'setup',
+      query: { next: to.fullPath },
+    }
+  }
+
+  // 已经配置过了，引导页就没有意义，放回登录/首页
+  if (to.name === 'setup') {
+    await authStore.checkAuth()
+    return authStore.isAuthenticated ? { name: 'home' } : { name: 'login' }
+  }
 
   if (to.name !== 'login') {
     await authStore.checkAuth()
@@ -71,9 +96,9 @@ router.beforeEach(async (to,from) => {
     if (to.meta.admin && !authStore.isAdmin) {
       return { name: 'home' }
     }
-
-    return true
   }
+
+  return true
 })
 
 export default router

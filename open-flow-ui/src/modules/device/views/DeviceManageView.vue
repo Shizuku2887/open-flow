@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { MonitorSmartphone, RefreshCw, Trash2, Tv, UserRound } from 'lucide-vue-next'
 import { deleteDevice, fetchDevices, updateDevice } from '@/modules/flow/api/flow'
 import type { FlowState } from '@/modules/flow/types/flow'
+import LiveBadge from '@/components/LiveBadge.vue'
+import { useLiveStore } from '@/stores/live'
 
 const devices = ref<FlowState[]>([])
 const loading = ref(false)
@@ -11,7 +13,8 @@ const message = ref('')
 const saving = ref('')
 const removing = ref('')
 
-let timer: ReturnType<typeof setInterval> | undefined
+const live = useLiveStore()
+let unsubscribe: (() => void) | undefined
 
 const sharedCount = computed(() => devices.value.filter((d) => d.shared).length)
 const boundCount = computed(() => devices.value.filter((d) => d.bound).length)
@@ -82,11 +85,14 @@ function ageText(d: FlowState): string {
 
 onMounted(async () => {
   await load()
-  timer = setInterval(load, 5000)
+  unsubscribe = live.subscribe('devices', () => {
+    load()
+  })
 })
 
 onUnmounted(() => {
-  if (timer) clearInterval(timer)
+  unsubscribe?.()
+  unsubscribe = undefined
 })
 </script>
 
@@ -104,6 +110,7 @@ onUnmounted(() => {
         <span>共 {{ devices.length }} 台</span>
         <span class="text-sky-600">公用 {{ sharedCount }}</span>
         <span class="text-emerald-600">已绑定 {{ boundCount }}</span>
+        <LiveBadge />
         <button
           class="inline-flex items-center gap-1.5 rounded-[10px] border border-white/60 bg-white/60 px-3 py-2 text-xs font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] backdrop-blur transition hover:bg-white/80"
           @click="load"

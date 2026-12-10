@@ -6,6 +6,7 @@ use axum::{
 use crate::config::setting::FlowConfig;
 
 pub mod handler;
+pub mod live;
 pub mod model;
 
 /// 流转相关路由。设备用 `X-Device-Token` 鉴权，不占用后台的 session 体系。
@@ -17,6 +18,8 @@ pub fn router(db: sqlx::SqlitePool, config: &FlowConfig) -> Router<()> {
 
     Router::new()
         .route("/healthz", get(handler::health))
+        // 后台页面的实时通道：有变化就推一条，页面自己重拉对应接口
+        .route("/api/flow/ws", get(live::ws))
         .route("/api/flow/devices/register", post(handler::register))
         .route("/api/flow/devices", get(handler::list_devices))
         .route(
@@ -29,7 +32,6 @@ pub fn router(db: sqlx::SqlitePool, config: &FlowConfig) -> Router<()> {
         )
         .route("/api/flow/pairings/claim", post(handler::claim_pairing))
         .route("/api/flow/state", post(handler::upload).get(handler::get_state))
-        .route("/api/flow/live-hints", post(handler::post_live_hint))
         .route("/api/flow/commands", get(handler::commands))
         .route("/api/flow/takeover", post(handler::takeover))
         .route("/api/flow/takeovers", get(handler::list_takeovers))

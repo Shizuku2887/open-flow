@@ -4,10 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -160,50 +156,6 @@ fun HomeScreen(
             ?.let { it.bound || it.shared }
     }
 
-    // 直播房间号反查失败时，让用户手输房间号接管
-    var askRoomFor by remember { mutableStateOf<FlowState?>(null) }
-    var roomText by remember { mutableStateOf("") }
-    val asking = askRoomFor
-    if (asking != null) {
-        AlertDialog(
-            onDismissRequest = { if (!restoreBusy) askRoomFor = null },
-            containerColor = Color.White,
-            shape = RoundedCornerShape(14.dp),
-            title = { Text("输入直播间房间号", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Slate900) },
-            text = {
-                Column {
-                    Text(
-                        "没能从播放信息里反查到房间号（UP：${asking.partName ?: "-"}）。" +
-                            "在 B 站直播间地址里能看到，例如 live.bilibili.com/27015352。",
-                        fontSize = 12.sp,
-                        color = Slate500,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = roomText,
-                        onValueChange = { input -> roomText = input.filter { it.isDigit() }.take(10) },
-                        label = { Text("房间号") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val room = roomText.toLongOrNull()
-                        if (room == null || room <= 0) return@TextButton
-                        askRoomFor = null
-                        scope.launch { RestoreEngine.takeOverLiveRoom(ctx, room) }
-                    }
-                ) { Text("接管", color = FlowBlue, fontWeight = FontWeight.Medium) }
-            },
-            dismissButton = {
-                TextButton(onClick = { askRoomFor = null }) { Text("取消", color = Slate400) }
-            },
-        )
-    }
-
     val incoming = pendingTakeovers.firstOrNull()
     if (showBiliLogin) {
         BiliLoginDialog { ok ->
@@ -306,10 +258,6 @@ fun HomeScreen(
                                 else ->
                                     copyText(ctx, RestoreEngine.webUrl(st.bvid, st.p, st.positionSecAt().toLong()))
                             }
-                        },
-                        onAskRoom = { st ->
-                            askRoomFor = st
-                            roomText = ""
                         },
                         notiGranted = nlsEnabled,
                         onOpenNotiSettings = onOpenNotiSettings,

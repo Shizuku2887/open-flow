@@ -224,23 +224,9 @@ object RestoreEngine {
 
     /** 直播：只能打开直播间，直播没有可迁移的进度。 */
     private suspend fun takeOverLive(ctx: Context, state: FlowState): String {
-        val roomId = state.roomId ?: return fail("直播缺少房间号，先用「输入房间号」接管")
+        val roomId = state.roomId ?: return fail("直播缺少房间号（手机端没定位到直播间）")
         CaptureEngine.log("接管直播 ${state.deviceId}: room=$roomId")
         return runLive(ctx, roomId)
-    }
-
-    /** 房间号反查失败时，由用户手输后接管（也用于直接指定直播间）。 */
-    suspend fun takeOverLiveRoom(ctx: Context, roomId: Long): String {
-        if (_busy.value) return "正在接管中，忽略重复点击"
-        if (roomId <= 0L) return "房间号不合法"
-        _busy.value = true
-        _status.value = "接管中…"
-        return try {
-            CaptureEngine.log("接管直播（手动）: room=$roomId")
-            runLive(ctx, roomId)
-        } finally {
-            _busy.value = false
-        }
     }
 
     private suspend fun runLive(ctx: Context, roomId: Long): String {
@@ -376,7 +362,9 @@ object RestoreEngine {
                 val looksReady = st != null && st.state != 0 &&
                     (dur > 0 || !id.isNullOrBlank() || !title.isNullOrBlank())
                 if (looksReady) {
-                    CaptureEngine.log("session 就绪：state=${st.state} dur=$dur mediaId=${id ?: "-"}")
+                    if (st != null) {
+                        CaptureEngine.log("session 就绪：state=${st.state} dur=$dur mediaId=${id ?: "-"}")
+                    }
                     return true
                 }
             }

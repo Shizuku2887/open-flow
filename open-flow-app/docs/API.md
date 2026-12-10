@@ -328,6 +328,35 @@ B 端点「接管」时要**现拉一次**，别用 2 秒轮询缓存里的旧�
 
 给「新建用户 / 改分组」的勾选框用。
 
+### 4.19 实时推送 `GET /api/flow/ws`（后台登录，WebSocket）
+
+后台页面用一条 WebSocket 代替定时轮询：服务端只在数据变化时推一条「什么变了」，
+页面收到后自己去重拉对应接口（权限过滤 / 数据裁剪仍然只有 REST 那一套）。
+
+握手：普通 HTTP Upgrade，带后台 session cookie；未登录直接 `401`。
+
+下行消息：
+
+```json
+{"type":"hello"}
+{"type":"ping"}
+{"type":"change","topic":"devices"}
+```
+
+- `hello`：刚连上，页面应整体重拉一次
+- `ping`：每 20 秒一次，顺带让页面刷新「匹配码过期 / 接管过期」这类没有写操作的变化
+- `change.topic`：`devices` / `pairings` / `takeovers` / `all`（客户端落后太多时给全量）
+
+会触发推送的写操作：
+
+| topic | 触发点 |
+| --- | --- |
+| `devices` | 设备注册、`POST /api/flow/state` 上报、`PATCH/DELETE` 设备、认领匹配码 |
+| `pairings` | 生成匹配码、认领匹配码 |
+| `takeovers` | 接管声明（产生待确认）、允许 / 拒绝、删除设备 |
+
+客户端约定：断线按 1s→10s 退避重连，断开期间以 8 秒慢轮询兜底，连上后停止轮询。
+
 ### 4.8 命令长轮询 `GET /api/flow/commands?device_id=<id>&wait=<0..25>`
 
 ```json

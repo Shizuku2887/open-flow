@@ -52,7 +52,6 @@ fun TakeoverPage(
     onTakeOver: (FlowState) -> Unit,
     onWeb: (FlowState) -> Unit,
     onCopy: (FlowState) -> Unit,
-    onAskRoom: (FlowState) -> Unit = {},
     notiGranted: Boolean = true,
     onOpenNotiSettings: () -> Unit = {},
     bound: Boolean? = null,
@@ -148,7 +147,6 @@ fun TakeoverPage(
                         onTakeOver = { onTakeOver(st) },
                         onWeb = { onWeb(st) },
                         onCopy = { onCopy(st) },
-                        onAskRoom = { onAskRoom(st) },
                     )
                 }
                 if (idle.isNotEmpty()) {
@@ -207,7 +205,6 @@ private fun RemoteCard(
     onTakeOver: () -> Unit,
     onWeb: () -> Unit,
     onCopy: () -> Unit,
-    onAskRoom: () -> Unit,
 ) {
     val age = (System.currentTimeMillis() / 1000.0 - st.ts).toLong()
     val stale = age > 20
@@ -216,7 +213,6 @@ private fun RemoteCard(
     val fraction = if (st.durSec > 0) (pos.toFloat() / st.durSec.toFloat()) else 0f
     val isLive = st.live
     val canOpen = !st.bvid.isNullOrBlank() || (st.live && st.roomId != null)
-    val needsRoom = st.live && st.roomId == null
 
     GlassCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,21 +290,12 @@ private fun RemoteCard(
             color = if (stale) BadColor else Slate400,
         )
 
-        if (needsRoom) {
-            Spacer(Modifier.height(6.dp))
-            HintText("这个直播间读不到标题/UP，填一次房间号会记住，下次直接接管。")
-        }
-
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowPrimaryButton(
-                text = when {
-                    busy -> "接管中…"
-                    needsRoom -> "输入房间号"
-                    else -> "接管"
-                },
-                onClick = if (needsRoom) onAskRoom else onTakeOver,
-                enabled = if (needsRoom) !busy else (!busy && canOpen),
+                text = if (busy) "接管中…" else "接管",
+                onClick = onTakeOver,
+                enabled = !busy && canOpen,
                 modifier = Modifier.weight(1.2f),
             )
             FlowSecondaryButton(

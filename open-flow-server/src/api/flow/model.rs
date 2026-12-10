@@ -47,9 +47,6 @@ pub struct FlowStatePayload {
     /// 直播房间号（直播时 bvid/cid 为空）
     #[serde(default)]
     pub room_id: Option<i64>,
-    /// 设备的内网 IP（路由器抓包提示按这个匹配设备）
-    #[serde(default)]
-    pub lan_ip: Option<String>,
 }
 
 fn one_i32() -> i32 {
@@ -101,16 +98,6 @@ pub struct UploadResponse {
 #[derive(Debug, Serialize)]
 pub struct CommandsResponse {
     pub commands: Vec<String>,
-}
-
-/// 路由器抓包上报的直播提示（LAN 内 IP → 当前正在看的直播间）
-#[derive(Debug, Deserialize)]
-pub struct LiveHintRequest {
-    #[serde(default)]
-    pub ip: Option<String>,
-    pub room_id: i64,
-    #[serde(default)]
-    pub source: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

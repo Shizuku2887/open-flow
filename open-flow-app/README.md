@@ -54,7 +54,7 @@
 | `service/FlowService.kt` | 前台服务 + 常驻通知（保活） |
 | `ui/HomeScreen.kt` | 底部导航（4 个分页）与共享状态 |
 | `ui/OnboardingScreen.kt` | 首次启动 5 步引导（后端 / 权限 / 匹配码 / B 站登录 / 完成） |
-| `AppPrefs.kt` | 全部本地配置（后端、token、`onboarded`、采样与上报间隔、覆盖记忆、直播间记忆） |
+| `AppPrefs.kt` | 全部本地配置（后端、token、`onboarded`、采样与上报间隔、覆盖记忆） |
 | `ui/pages/*.kt` | 接续 / 本机 / 诊断 / 设置 四页 |
 | `ui/Common.kt` | 卡片、状态行、时间格式化、复制、权限检测等公共件 |
 
@@ -105,7 +105,7 @@ PA2455 sees:         PA2455-3bdc(bound=True)    ← 也看不见 TEST-OB-1
 设置页的「设备匹配（必需）」卡片里同样常驻显示绑定状态。
 
 B 站登录保持可选，但文案说明了它的真实用途：直播间的 MediaSession 只在切后台/小窗才出现，
-登录后用「观看历史」补 `room_id`（`confidence=live-history`）；不登录就只能手填房间号，视频流转不受影响。
+登录后用「观看历史」补 `room_id`（按"进入时刻"配对后固定在本次页面会话里，`confidence=live-history`）；不登录时直播只会显示「房间未定位」，视频流转不受影响。
 
 右上角「跳过」随时退出（也记为已引导，不会反复弹）；跳过时不启动采集，等你在设置里补齐。
 引导不写 `onboarded` 之前 **不会** 自动拉起前台服务（`MainActivity` 里判断），
@@ -261,44 +261,14 @@ DURATION=0  SEEKACTIONS 无 SEEK_TO
    `search/type?search_type=live_room&keyword=<UP名>`（不带 cookie 会 412）→
    按 `uname` + 直播间标题打分取 `roomid` → `room/v1/Room/get_info` 补全标题/状态。
 
-反查失败时仍标记 `live=true`、`room_id=null`，卡片显示「房间未定位」，主按钮变成**「输入房间号」**——
-手输房间号后打开直播间并声明接管（手机是对话框，网页是 prompt），不会退化成用「哔哩哔哩 · 正在直播中」去做标题搜索。
+反查失败时仍标记 `live=true`、`room_id=null`，卡片显示「房间未定位」，主按钮置灰（不再让用户手输房间号）。
 
 接管直播时不做 seek：按 `bilibili://live/<room>` → `bilibili://live.bilibili.com/<room>` → 浏览器
 `live.bilibili.com/<room>` 的顺序尝试，每个 deeplink 最多等 15 秒进入直播态（标题「正在直播」或封面 `/bfs/live/`），
 都失败就把链接复制到剪贴板并提示手动打开。Android 11+ 的包可见性坑：manifest 里补了 `https/http` 的 `<queries>`，
 并且不再用 `resolveActivity` 当门禁（否则会误判"没有浏览器"）。
 
-## 七之三、路由器抓包补房间号
-
-B 站直播页在部分布局里（平板分栏、部分房间）根本不暴露标题/UP 文本，纯客户端拿不到房间号。
-但直播流的 m3u8 是**明文 HTTP**，URL 里带 `cid=<房间号>`，可以在网关上抓：
-
-```
-http://<cdn>/live-bvc/.../index.m3u8?...&cid=32408436&...
-```
-
-OpenWrt 侧（`tools/` 内有脚本）：
-
-```
-apk add tcpdump
-/usr/bin/openflow-live-hint.sh          # 每 10s 统计一次窗口内最多的 (源IP, cid)
-/etc/init.d/openflow-hint enable        # procd 守护 + 开机自启
-tail -f /tmp/openflow-hint.log          # 20:15:21 192.168.8.123 -> 32408436
-```
-
-后端新增：
-
-```
-POST /api/flow/live-hints   {"ip":"192.168.8.123","room_id":32408436,"source":"router"}
-```
-
-`flow_live_hints` 按 IP 存最近 3 分钟的提示；`GET /api/flow/devices` / `/state`
-发现某设备 `live=true` 但 `room_id` 为空时，按它的 `lan_ip` 补上，`confidence=live-hint`。
-
-手机端只多上报一个 `lan_ip`（`WifiManager` 取），不需要任何额外权限。
-
-## 七之四、页面类型判定 + 观看历史同步直播间
+## 七之三、页面类型判定 + 观看历史同步直播间
 
 **页面类型**（`PageStateProbe`）靠 `UsageStatsManager` 的 `ACTIVITY_RESUMED.className`：
 
@@ -315,14 +285,30 @@ MainActivityV2                → BROWSE（不发布）
 
 | 页面 | 优先级 |
 |---|---|
-| LIVE | 观看历史（`business=live`）→ 本地记忆 → 本页缓存；命中后 `confidence=live-history` |
+| LIVE | 观看历史里「与本机进入时刻配对」的那条 → 本页面内固定（租约，`confidence=live-history`） |
 | VIDEO | MediaSession → 标题+时长搜索 → 观看历史（`business=archive`，用 `progress` 兜底） |
 | BROWSE | 不上报内容 |
+
+**退出即闲置**：判定"还在这场播放里"的证据是 **MediaSession 或 B 站媒体通知**，不是"B 站是不是前台"——
+小窗 / 画中画 / 后台播放时活动页不是 B 站，但通知还在，这时继续上报（`active` 看有没有声音）。
+只有当"没有会话、也没有通知"时才上报 `active=false / play_state=0` 并清掉房间租约；
+这条上报不受节流限制。没有「使用情况访问」权限时判断不了前台，会给 10 秒缓冲再报闲置。
+
+**直播房间租约**（`CaptureEngine.ensureLiveLease`）：历史是**账号级、后写覆盖**的，
+直接取"最新一条"会让先进入的设备被后进入的设备顶掉（两台播不同直播间就串台）。
+所以改成配对 + 固定：
+
+- **配对**：`|历史条目 view_at − 本机 lastResumeAt| ≤ 30s` → `strong`；
+  ≤180s 且 UP/房名对得上 → `wide`；没有"使用情况访问"权限（拿不到进入时刻）时，
+  只能靠 UP/房名匹配（`content`）或"刚打开 ≤30s"（`fresh`）。
+- **固定**：配对成功后在本页面会话内沿用（最长 10 分钟），别处的写入不再影响它。
+- **失效**：进入新的直播页（RESUMED 时刻前进）、UP 变了、直播停 5 分钟、租约到期；
+  `strong` 租约不因房名被主播改掉而失效，`weak` 租约要求内容一直对得上。
 
 **观看历史**（`BiliHistory`）需要 B 站登录：App 内 `passport.bilibili.com` 扫码，cookie 用
 Keystore AES-GCM 加密存本机；只调 `/x/web-interface/history/cursor`。
 
-实测：直播间页 `room=27841685《火车司机第一视角…》`；切到没看过的直播间会强制重查历史，
+实测：直播间页 `room=27841685《火车司机第一视角…》`；切到没看过的直播间会重新配对，
 不会把上一个房间号带过去。
 
 ## 八、能力边界

@@ -9,18 +9,21 @@ import {
   takeover,
 } from '../api/flow'
 import type { FlowState, TakeoverRequestRow } from '../types/flow'
+import LiveBadge from '@/components/LiveBadge.vue'
+import { useLiveStore } from '@/stores/live'
 
 const devices = ref<FlowState[]>([])
 const requests = ref<TakeoverRequestRow[]>([])
 const loading = ref(false)
 const error = ref('')
 const message = ref('')
-const auto = ref(true)
 const now = ref(Date.now())
 const busyDevice = ref('')
 const fromDevice = ref('')
 
-let timer: ReturnType<typeof setInterval> | undefined
+const live = useLiveStore()
+let clock: ReturnType<typeof setInterval> | undefined
+let unsubscribers: Array<() => void> = []
 
 const isEmpty = computed(() => !loading.value && visibleDevices.value.length === 0)
 const sharedDevices = computed(() => devices.value.filter((d) => d.shared))
@@ -120,33 +123,6 @@ function openWeb(d: FlowState) {
   window.open(targetUrl(d), '_blank', 'noopener')
 }
 
-/** 直播房间号没反查到：让用户手输，再打开 + 声明接管 */
-function askRoom(d: FlowState) {
-  const raw = window.prompt('没能从播放信息里反查到房间号。\n请输入直播间房间号（例如 27015352）：')
-  if (!raw) return
-  const room = Number(raw.replace(/\D/g, ''))
-  if (!room) {
-    message.value = '房间号不合法'
-    return
-  }
-  window.open(`https://live.bilibili.com/${room}`, '_blank', 'noopener')
-  takeover({
-    roomId: room,
-    targetDeviceId: d.device_id,
-    fromDeviceId: fromDevice.value || undefined,
-  })
-    .then(async (res) => {
-      message.value =
-        res.status === 'pending'
-          ? `已按房间 ${room} 发出接管请求，等待对方确认`
-          : `已按房间 ${room} 接管`
-      await load()
-    })
-    .catch((e) => {
-      message.value = e instanceof Error ? e.message : '接管失败'
-    })
-}
-
 async function pauseSource(d: FlowState) {
   if (!canOpen(d) || busyDevice.value) return
   busyDevice.value = d.device_id
@@ -193,17 +169,24 @@ function secondsLeft(ms: number): number {
 
 onMounted(async () => {
   await Promise.all([load(), loadRequests()])
-  timer = setInterval(() => {
-    now.value = Date.now()
-    if (auto.value) {
+  // 服务端推「变了」才去重拉；进度/时长用本地时钟自己走，不需要请求
+  unsubscribers = [
+    live.subscribe('devices', () => {
       load()
+    }),
+    live.subscribe('takeovers', () => {
       loadRequests()
-    }
-  }, 2000)
+    }),
+  ]
+  clock = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
 })
 
 onUnmounted(() => {
-  if (timer) clearInterval(timer)
+  if (clock) clearInterval(clock)
+  for (const unsubscribe of unsubscribers) unsubscribe()
+  unsubscribers = []
 })
 </script>
 
@@ -231,10 +214,7 @@ onUnmounted(() => {
             </option>
           </select>
         </label>
-        <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-500">
-          <input v-model="auto" type="checkbox" class="size-3.5 accent-blue-600" />
-          自动刷新
-        </label>
+        <LiveBadge />
         <button
           class="inline-flex items-center gap-1.5 rounded-[10px] border border-white/60 bg-white/60 px-3 py-2 text-xs font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] backdrop-blur transition hover:bg-white/80"
           @click="load(); loadRequests()"
@@ -380,11 +360,12 @@ onUnmounted(() => {
         <div class="mt-4 flex items-center gap-2">
           <button
             class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-blue-600 px-3 py-2 text-xs font-medium text-white shadow-[0_6px_16px_-10px_rgba(37,99,235,0.9)] transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="!canOpen(d) && !(isLive(d) && !d.room_id)"
-            @click="isLive(d) && !d.room_id ? askRoom(d) : openWeb(d)"
+            :disabled="!canOpen(d)"
+            :title="isLive(d) && !d.room_id ? '手机端还没定位到直播间房间号' : ''"
+            @click="openWeb(d)"
           >
             <ExternalLink class="size-3.5" />
-            {{ isLive(d) ? (d.room_id ? '进入直播间' : '输入房间号') : '继续播放' }}
+            {{ isLive(d) ? (d.room_id ? '进入直播间' : '房间未定位') : '继续播放' }}
           </button>
 
           <button

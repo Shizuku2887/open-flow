@@ -20,7 +20,14 @@ pub async fn init(db_info: &DatabaseConfig) -> Result<SqlitePool, Box<dyn std::e
         .connect(&url)
         .await?;
 
-    sqlx::migrate!().run(&db).await?;
+    if let Err(err) = sqlx::migrate!().run(&db).await {
+        tracing::error!("数据库迁移失败：{err}");
+        tracing::error!(
+            "如果是旧版本的开发库（迁移文件改过、校验和对不上），删掉 data/biliflow.db（含 -wal/-shm）后重启即可，\
+             重新初始化后会自动进入管理员初始化引导 /setup"
+        );
+        return Err(err.into());
+    }
 
     info!("Database initialized successfully!");
 

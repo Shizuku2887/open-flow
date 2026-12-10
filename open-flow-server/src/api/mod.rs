@@ -1,7 +1,6 @@
 pub mod app;
 mod auth;
 pub mod flow;
-mod protected;
-mod restricted;
 mod response;
+mod setup;
 pub mod users;

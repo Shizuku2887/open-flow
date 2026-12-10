@@ -14,7 +14,7 @@ use crate::authentication::backend::AuthSession;
 
 use super::model::{
     ClaimRequest, ClaimResponse, CommandsResponse, DevicePatch, DeviceRow, FlowStatePayload,
-    HealthResponse, LiveHintRequest, PairingCreateResponse, PairingRow, PendingTakeover, RegisterRequest,
+    HealthResponse, PairingCreateResponse, PairingRow, PendingTakeover, RegisterRequest,
     RegisterResponse, StateQuery, TakeoverQuery, TakeoverRequest, TakeoverResponse, TakeoverRow,
     UploadResponse,
 };
@@ -26,6 +26,19 @@ pub struct FlowCtx {
 }
 
 static START: OnceLock<Instant> = OnceLock::new();
+
+/// 实时推送的广播中心：进程内一条通道就够（单机部署）
+static LIVE_HUB: OnceLock<tokio::sync::broadcast::Sender<String>> = OnceLock::new();
+
+pub fn live_hub() -> &'static tokio::sync::broadcast::Sender<String> {
+    LIVE_HUB.get_or_init(|| tokio::sync::broadcast::channel(256).0)
+}
+
+/// 告诉所有在线的后台页面「这类数据变了」。没有订阅者时 send 会返回 Err，忽略即可。
+/// topic 目前有 devices / pairings / takeovers。
+pub fn notify(topic: &str) {
+    let _ = live_hub().send(topic.to_string());
+}
 
 fn now_secs() -> f64 {
     SystemTime::now()
@@ -243,72 +256,6 @@ fn enrich(payload: &FlowStatePayload, now: f64) -> serde_json::Value {
     value
 }
 
-/// 路由器抓包给的房间号（同 IP、3 分钟内有效）
-async fn hint_room(ctx: &FlowCtx, ip: Option<&str>) -> Option<i64> {
-    let ip = ip?.trim();
-    if ip.is_empty() {
-        return None;
-    }
-    let row: Option<(i64, i64)> = sqlx::query_as::<_, (i64, i64)>(
-        "select room_id, ts from flow_live_hints where ip = ?",
-    )
-    .bind(ip)
-    .fetch_optional(&ctx.db)
-    .await
-    .ok()?;
-    let (room, ts) = row?;
-    if now_millis() - ts > 180_000 {
-        return None;
-    }
-    Some(room)
-}
-
-/// enrich + 用路由器提示补 room_id
-async fn enrich_with_hint(ctx: &FlowCtx, payload: &FlowStatePayload, now: f64) -> serde_json::Value {
-    let mut value = enrich(payload, now);
-    if payload.live && payload.room_id.is_none() {
-        if let Some(room) = hint_room(ctx, payload.lan_ip.as_deref()).await {
-            if let Some(obj) = value.as_object_mut() {
-                obj.insert("room_id".into(), json!(room));
-                obj.insert("confidence".into(), json!("live-hint"));
-            }
-        }
-    }
-    value
-}
-
-/// POST /api/flow/live-hints —— 路由器（或任何旁路抓包）把观测到的房间号告诉后端
-pub async fn post_live_hint(
-    State(ctx): State<FlowCtx>,
-    payload: Result<Json<LiveHintRequest>, JsonRejection>,
-) -> Response {
-    let Json(req) = match payload {
-        Ok(json) => json,
-        Err(err) => return AppResponse::<()>::bad_request(format!("bad json: {err}")).into_response(),
-    };
-    if req.room_id <= 0 {
-        return AppResponse::<()>::bad_request("room_id 必填").into_response();
-    }
-    let ip = req.ip.unwrap_or_default().trim().to_string();
-    if ip.is_empty() {
-        return AppResponse::<()>::bad_request("ip 必填").into_response();
-    }
-    let stamp = now_millis();
-    let query = "insert into flow_live_hints (ip, room_id, ts, source) values (?, ?, ?, ?) \
-                 on conflict(ip) do update set room_id = excluded.room_id, ts = excluded.ts, source = excluded.source";
-    if let Err(err) = sqlx::query(query)
-        .bind(&ip)
-        .bind(req.room_id)
-        .bind(stamp)
-        .bind(req.source.unwrap_or_else(|| "router".into()))
-        .execute(&ctx.db)
-        .await
-    {
-        return internal(err);
-    }
-    AppResponse::ok(json!({ "ip": ip, "room_id": req.room_id })).into_response()
-}
-
 /// POST /api/flow/devices/register
 pub async fn register(
     State(ctx): State<FlowCtx>,
@@ -367,6 +314,8 @@ pub async fn register(
         Err(err) => return internal(err),
     };
 
+    // 新设备注册了，后台的设备列表要能看到
+    notify("devices");
     AppResponse::ok(RegisterResponse {
         device_id,
         token,
@@ -433,6 +382,8 @@ pub async fn upload(
         {
             return internal(err);
         }
+        // 手机上每一帧进度都会走到这里，后台靠这条推送更新卡片
+        notify("devices");
     }
 
     let commands = match take_commands(&ctx, &state.device_id).await {
@@ -513,7 +464,7 @@ pub async fn get_state(
     match row {
         Ok(Some((payload,))) => match serde_json::from_str::<FlowStatePayload>(&payload) {
             Ok(state) => {
-                let mut value = enrich_with_hint(&ctx, &state, now_secs()).await;
+                let mut value = enrich(&state, now_secs());
                 if let Some(obj) = value.as_object_mut() {
                     obj.insert("server_time".into(), json!(now_secs()));
                 }
@@ -585,7 +536,7 @@ pub async fn list_devices(State(ctx): State<FlowCtx>, headers: HeaderMap, sessio
             .as_deref()
             .and_then(|text| serde_json::from_str::<FlowStatePayload>(text).ok())
         {
-            Some(state) => enrich_with_hint(&ctx, &state, now).await,
+            Some(state) => enrich(&state, now),
             None => {
                 let ts = last_seen_at.map(|ms| ms as f64 / 1000.0).unwrap_or(0.0);
                 json!({
@@ -811,6 +762,12 @@ pub async fn takeover(
     };
     let status = if requests.is_empty() { "done" } else { "pending" };
 
+    // 有新的待确认请求，或者真的给某台设备排了暂停命令
+    if !requests.is_empty() || !targets.is_empty() {
+        notify("takeovers");
+        notify("devices");
+    }
+
     AppResponse::ok(TakeoverResponse {
         status: status.to_string(),
         matched: targets.len(),
@@ -928,6 +885,7 @@ pub async fn create_pairing(State(ctx): State<FlowCtx>, session: AuthSession) ->
                 {
                     return internal(err);
                 }
+                notify("pairings");
                 return AppResponse::ok(PairingCreateResponse {
                     code,
                     expires_at,
@@ -1036,12 +994,15 @@ pub async fn claim_pairing(
             {
                 return internal(err);
             }
-            AppResponse::ok(ClaimResponse {
-                device_id,
-                user_id,
-                code,
-            })
-            .into_response()
+            // 匹配码状态 / 设备归属都变了
+                notify("pairings");
+                notify("devices");
+                AppResponse::ok(ClaimResponse {
+                    device_id,
+                    user_id,
+                    code,
+                })
+                .into_response()
         }
         Err(err) => internal(err),
     }
@@ -1128,6 +1089,9 @@ pub async fn patch_device(
             return internal(err);
         }
     }
+
+    // 公用标记 / 名字 / 机型改了，设备管理页要跟着变
+    notify("devices");
 
     let row: Result<Option<(String, Option<i64>, i64, String, Option<String>, i64, Option<i64>)>, sqlx::Error> =
         sqlx::query_as(
@@ -1309,6 +1273,10 @@ async fn decide_takeover(
         }
     }
 
+    // 同意的话还会给播放方排一条暂停命令，设备侧也要刷
+    notify("takeovers");
+    notify("devices");
+
     AppResponse::ok(json!({
         "id": id,
         "status": next_status,
@@ -1400,6 +1368,10 @@ pub async fn delete_device(
     {
         return internal(err);
     }
+
+    // 设备没了，它的状态和接管单也一起没了
+    notify("devices");
+    notify("takeovers");
 
     AppResponse::ok(json!({ "deleted": true, "device_id": device_id })).into_response()
 }

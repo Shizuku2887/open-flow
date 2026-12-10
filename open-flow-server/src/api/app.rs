@@ -1,9 +1,6 @@
-use super::{auth, flow::{self}, protected, restricted, users};
-use axum::http::{Method, StatusCode, header};
-use axum_login::{
-    AuthManagerLayerBuilder,
-    require::{PermissionsPredicate, RedirectHandler, Require, SimpleResponseHandler},
-};
+use super::{auth, flow::{self}, setup, users};
+use axum::http::{Method, header};
+use axum_login::AuthManagerLayerBuilder;
 use sqlx::SqlitePool;
 use tower_http::cors::CorsLayer;
 use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer, cookie::time::Duration};
@@ -34,22 +31,9 @@ impl App {
         let backend = Backend::new(self.db.clone());
         let auth_layer = AuthManagerLayerBuilder::new(backend, session_layer).build();
 
-        // 流转 API 自己用 X-Device-Token 鉴权，不挂 session 的 require 层
+        // 流转 API 自己用 X-Device-Token 鉴权，不占 session；
+        // 用户管理接口在 users.rs 里自查 restricted.read（superusers 组）。
         let flow_router = flow::router(self.db.clone(), &self.flow);
-
-        let unauthorized_handler = SimpleResponseHandler::text(StatusCode::FORBIDDEN, "Forbidden");
-
-        let restricted_require = Require::<Backend>::builder()
-            .decision(PermissionsPredicate::new().with_permissions(["restricted.read"]))
-            .unauthenticated(RedirectHandler::new().login_url("/login"))
-            .unauthorized(unauthorized_handler.clone())
-            .build();
-
-        let protected_require = Require::<Backend>::builder()
-            .decision(PermissionsPredicate::new().with_permissions(["protected.read"]))
-            .unauthenticated(RedirectHandler::new().login_url("/login"))
-            .unauthorized(unauthorized_handler)
-            .build();
 
         let cors = CorsLayer::new()
             .allow_origin([
@@ -70,13 +54,11 @@ impl App {
             ])
             .allow_credentials(true);
 
-        let app = restricted::router()
-            .route_layer(restricted_require)
-            .merge(protected::router())
-            .route_layer(protected_require)
-            .merge(auth::router())
+        let app = auth::router()
             .merge(flow_router)
             .merge(users::router(self.db.clone()))
+            // 初始化引导不挂登录：必须能在任何登录之前调用
+            .merge(setup::router(self.db.clone()))
             .layer(auth_layer)
             .layer(cors);
 

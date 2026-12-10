@@ -459,7 +459,8 @@ async fn delete_user(
     {
         return AppResponse::<()>::internal_error(err.to_string()).into_response();
     }
-    if let Err(err) = sqlx::query("update flow_pairings set user_id = null where user_id = ?")
+    // 配对码是短时效的一次性记录，user_id 又是 not null，直接删掉而不是置空
+    if let Err(err) = sqlx::query("delete from flow_pairings where user_id = ?")
         .bind(id)
         .execute(&db)
         .await

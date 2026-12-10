@@ -38,20 +38,10 @@ create table if not exists groups_permissions (
 
 
 -- # Fixture hydration.
-
--- Insert "ferris" user.
-insert into users (username, password)
-values (
-    'ferris',
-    '$argon2id$v=19$m=65536,t=3,p=1$INHB0lnWi2EGEVqZuTbRJw$ShMkDUZ5+56EEkukkO4L1E+rFI0crKm1NLrhxfhtRig'
-);
-
--- Insert "admin" user.
-insert into users (username, password)
-values (
-    'admin',
-    '$argon2id$v=19$m=65536,t=3,p=1$INHB0lnWi2EGEVqZuTbRJw$ShMkDUZ5+56EEkukkO4L1E+rFI0crKm1NLrhxfhtRig'
-);
+--
+-- 只保留权限骨架（分组 + 权限 + 分组权限），不插入任何账号。
+-- 管理员由初始化引导 /setup（20261210001_setup.sql）创建：
+-- 出厂账号带固定默认口令，等于给知道仓库的人留一个后门。
 
 -- Insert "users" and "superusers" groups.
 insert into groups (name) values ('users');
@@ -69,17 +59,4 @@ values (
 ), (
     (select id from groups where name = 'superusers'),
     (select id from permissions where name = 'restricted.read')
-);
-
--- Insert users into groups.
-insert into users_groups (user_id, group_id)
-values (
-    (select id from users where username = 'ferris'),
-    (select id from groups where name = 'users')
-), (
-    (select id from users where username = 'admin'),
-    (select id from groups where name = 'users')
-), (
-    (select id from users where username = 'admin'),
-    (select id from groups where name = 'superusers')
 );

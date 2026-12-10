@@ -35,8 +35,6 @@ data class FlowState(
     /** 是否直播（直播没有 bvid/cid，只有 room_id） */
     val live: Boolean = false,
     val roomId: Long? = null,
-    /** 本机内网 IP：路由器抓包提示按 IP 匹配设备 */
-    val lanIp: String? = null,
     /**
      * 后端登记的归属账号（null = 还没用「设备匹配」6 位码绑定）。
      * 未绑定的设备在服务端只看得见自己 + 公用设备，跨设备接续不可用。
@@ -84,7 +82,6 @@ data class FlowState(
         putNullable("bvid", bvid)
         putNullable("cid", cid)
         putNullable("part_name", partName)
-        putNullable("lan_ip", lanIp)
     }
 
     private fun JSONObject.putNullable(key: String, value: String?) {
@@ -142,7 +139,6 @@ data class FlowState(
                 shared = o.optBoolean("shared", false),
                 live = o.optBoolean("live", false),
                 roomId = lng(o, "room_id", "roomId")?.takeIf { it > 0 },
-                lanIp = str(o, "lan_ip", "lanIp"),
                 userId = lng(o, "user_id", "userId")?.takeIf { it > 0 },
             )
         }

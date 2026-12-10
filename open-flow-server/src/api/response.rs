@@ -79,6 +79,14 @@ impl AppResponse<()> {
         }
     }
 
+    /// 409：状态已经变了（例如初始化已经完成）
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            body: ApiResponse::error(40900, message),
+        }
+    }
+
     pub fn internal_error(message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,

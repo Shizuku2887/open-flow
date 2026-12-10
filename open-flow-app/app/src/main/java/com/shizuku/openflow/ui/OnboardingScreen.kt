@@ -452,7 +452,7 @@ fun OnboardingScreen(
                         Spacer(Modifier.height(6.dp))
                         HintText(
                             "直播间的 MediaSession 只在切后台/小窗时才出现，所以直播的房间号经常拿不到。" +
-                                "登录后我们读「观看历史」，用你在看的那条直播记录补上 room_id —— 直播流转就全靠它（否则要手填房间号）。"
+                                "登录后我们读「观看历史」，用你在看的那条直播记录补上 room_id —— 直播流转就全靠它（没登录就只能显示「房间未定位」）。"
                         )
                         Spacer(Modifier.height(6.dp))
                         HintText(
@@ -499,7 +499,7 @@ fun OnboardingScreen(
                             StatusRow("使用情况访问", if (usageAccess) "已授权" else "未授权", usageAccess)
                             StatusRow(
                                 "B 站登录",
-                                if (biliLoggedIn) "已登录 · 直播可补全" else "未登录 · 直播需手填",
+                                if (biliLoggedIn) "已登录 · 直播可补全" else "未登录 · 直播拿不到房间号",
                                 biliLoggedIn,
                             )
                         }
