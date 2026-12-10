@@ -42,6 +42,7 @@ cd client
 
 ## 文档
 
+- 后端分层与落点：[server/backend/README.md](server/backend/README.md)
 - 客户端 / 接口契约：[client/docs/API.md](client/docs/API.md)
 - 客户端实现细节：[client/README.md](client/README.md)
 - 后端网页：[server/web/README.md](server/web/README.md)

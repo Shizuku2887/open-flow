@@ -7,12 +7,13 @@ use axum::{
 use serde::Deserialize;
 use serde_json::json;
 use sqlx::SqlitePool;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::api::flow::handler::{is_admin, FlowCtx};
 use crate::api::response::AppResponse;
 use crate::authentication::backend::AuthSession;
 use crate::authentication::service::password::hash_password;
+use crate::common::time::now_secs;
+use crate::domain::account;
 
 /// 用户管理：全部接口都要求管理员（restricted.read）
 pub fn router(db: SqlitePool) -> Router<()> {
@@ -39,37 +40,6 @@ struct UpdateUserRequest {
     password: Option<String>,
     #[serde(default)]
     groups: Option<Vec<String>>,
-}
-
-fn now_secs() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs_f64())
-        .unwrap_or(0.0)
-}
-
-fn normalize_username(raw: &str) -> Result<String, String> {
-    let name = raw.trim();
-    if name.chars().count() < 3 || name.chars().count() > 32 {
-        return Err("用户名长度需在 3-32 之间".into());
-    }
-    if !name
-        .chars()
-        .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == '.')
-    {
-        return Err("用户名只能包含字母、数字、_ - .".into());
-    }
-    Ok(name.to_string())
-}
-
-fn validate_password(password: &str) -> Result<(), String> {
-    if password.chars().count() < 6 {
-        return Err("密码至少 6 位".into());
-    }
-    if password.chars().count() > 128 {
-        return Err("密码过长".into());
-    }
-    Ok(())
 }
 
 async fn require_admin(db: &SqlitePool, session: &AuthSession) -> Result<i64, Response> {
@@ -271,12 +241,12 @@ async fn create_user(
         Err(err) => return AppResponse::<()>::bad_request(format!("bad json: {err}")).into_response(),
     };
 
-    let username = match normalize_username(&req.username) {
+    let username = match account::normalize_username(&req.username) {
         Ok(name) => name,
-        Err(msg) => return AppResponse::<()>::bad_request(msg).into_response(),
+        Err(err) => return AppResponse::<()>::bad_request(err.to_string()).into_response(),
     };
-    if let Err(msg) = validate_password(&req.password) {
-        return AppResponse::<()>::bad_request(msg).into_response();
+    if let Err(err) = account::validate_password(&req.password) {
+        return AppResponse::<()>::bad_request(err.to_string()).into_response();
     }
     match missing_group(&db, &req.groups).await {
         Ok(Some(name)) => {
@@ -344,9 +314,9 @@ async fn update_user(
     }
 
     if let Some(username) = req.username.as_deref() {
-        let normalized = match normalize_username(username) {
+        let normalized = match account::normalize_username(username) {
             Ok(name) => name,
-            Err(msg) => return AppResponse::<()>::bad_request(msg).into_response(),
+            Err(err) => return AppResponse::<()>::bad_request(err.to_string()).into_response(),
         };
         if let Err(err) = sqlx::query("update users set username = ? where id = ?")
             .bind(&normalized)
@@ -359,8 +329,8 @@ async fn update_user(
     }
 
     if let Some(password) = req.password.as_deref() {
-        if let Err(msg) = validate_password(password) {
-            return AppResponse::<()>::bad_request(msg).into_response();
+        if let Err(err) = account::validate_password(password) {
+            return AppResponse::<()>::bad_request(err.to_string()).into_response();
         }
         let hash = match hash_password(password) {
             Ok(hash) => hash,
