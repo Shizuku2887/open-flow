@@ -5,20 +5,16 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
-import com.shizuku.openflow.bili.BiliAdapter
 
-/** B 站当前页面的三种类型 */
+/** 站点当前页面的三种类型；具体哪个类名对应哪一种，由站点自己的 [CaptureSite.classifyPage] 决定 */
 enum class PageKind { LIVE, VIDEO, BROWSE, UNKNOWN }
 
 /**
- * 用 UsageStats（需要用户在系统设置里授予"使用情况访问"）判断 B 站前台是哪个页面。
+ * 通用前台探测：用 UsageStats（需要用户在系统设置里授予"使用情况访问"）回答两件事 ——
+ *   1. 目标站点是不是在前台；
+ *   2. 它最近一次 ACTIVITY_RESUMED 是哪个 Activity、什么时刻。
  *
- * 判据是 ACTIVITY_RESUMED 事件的 className：
- *   LiveRoom        → 直播间
- *   UnitedBizDetails / Detail → 视频详情
- *   MainActivityV2  → 浏览页
- *   IntentHandler   → deeplink 中转，忽略等下一跳
- *
+ * 页面类型怎么解释交给站点（`className → PageKind`）。
  * 防抖：连续两次采样一致才切换，避免刚切页时误判。
  */
 object PageStateProbe {
@@ -27,7 +23,7 @@ object PageStateProbe {
     private var pendingKind = PageKind.UNKNOWN
     private var pendingCount = 0
 
-    /** B 站最近一次 ACTIVITY_RESUMED 的时间（用于判断"刚进了新页面"） */
+    /** 目标站点最近一次 ACTIVITY_RESUMED 的时间（用于判断"刚进了新页面"） */
     @Volatile
     var lastResumeAt: Long = 0L
         private set
@@ -44,11 +40,15 @@ object PageStateProbe {
         false
     }
 
-    /** 当前页面类型（带防抖）+ B 站是否在前台 */
-    fun snapshot(ctx: Context): Pair<PageKind, Boolean> {
+    /** 当前页面类型（带防抖）+ 站点是否在前台 */
+    fun snapshot(
+        ctx: Context,
+        packages: Collection<String>,
+        classify: (String?) -> PageKind,
+    ): Pair<PageKind, Boolean> {
         if (!hasPermission(ctx)) return PageKind.UNKNOWN to false
-        val (rawKindNow, biliForeground) = rawKind(ctx)
-        if (!biliForeground) {
+        val (rawKindNow, foreground) = rawKind(ctx, packages, classify)
+        if (!foreground) {
             lastKind = PageKind.UNKNOWN
             pendingKind = PageKind.UNKNOWN
             pendingCount = 0
@@ -69,9 +69,15 @@ object PageStateProbe {
     }
 
     /** 当前页面类型（带防抖）；没权限时返回 UNKNOWN */
-    fun current(ctx: Context): PageKind = snapshot(ctx).first
+    fun current(ctx: Context, packages: Collection<String>, classify: (String?) -> PageKind): PageKind =
+        snapshot(ctx, packages, classify).first
 
-    private fun rawKind(ctx: Context): Pair<PageKind, Boolean> {
+    private fun rawKind(
+        ctx: Context,
+        packages: Collection<String>,
+        classify: (String?) -> PageKind,
+    ): Pair<PageKind, Boolean> {
+        val targets = packages.toSet()
         val events = try {
             val manager = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val now = System.currentTimeMillis()
@@ -80,8 +86,8 @@ object PageStateProbe {
             return PageKind.UNKNOWN to false
         } ?: return PageKind.UNKNOWN to false
 
-        var biliClass: String? = null
-        var biliAt = 0L
+        var siteClass: String? = null
+        var siteAt = 0L
         var lastPackage: String? = null
         var lastAt = 0L
         val event = UsageEvents.Event()
@@ -92,22 +98,13 @@ object PageStateProbe {
                 lastAt = event.timeStamp
                 lastPackage = event.packageName
             }
-            if (event.packageName == BiliAdapter.PKG && event.timeStamp >= biliAt) {
-                biliAt = event.timeStamp
-                biliClass = event.className
+            if (event.packageName in targets && event.timeStamp >= siteAt) {
+                siteAt = event.timeStamp
+                siteClass = event.className
             }
         }
-        val biliForeground = lastPackage == BiliAdapter.PKG
-        if (biliAt > 0L) lastResumeAt = biliAt
-        val cls = biliClass ?: return PageKind.UNKNOWN to biliForeground
-        val kind = when {
-            cls.contains("LiveRoom", ignoreCase = true) -> PageKind.LIVE
-            cls.contains("UnitedBizDetails", ignoreCase = true) -> PageKind.VIDEO
-            cls.contains("Detail", ignoreCase = true) -> PageKind.VIDEO
-            cls.contains("IntentHandler", ignoreCase = true) -> PageKind.UNKNOWN
-            cls.contains("MainActivity", ignoreCase = true) -> PageKind.BROWSE
-            else -> PageKind.UNKNOWN
-        }
-        return kind to biliForeground
+        val foreground = lastPackage != null && lastPackage in targets
+        if (siteAt > 0L) lastResumeAt = siteAt
+        return classify(siteClass) to foreground
     }
 }

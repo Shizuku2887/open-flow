@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shizuku.openflow.AppPrefs
 import com.shizuku.openflow.bili.BiliAdapter
+import com.shizuku.openflow.bili.BiliCaptureSite
 import com.shizuku.openflow.capture.CaptureEngine
 import com.shizuku.openflow.model.FlowState
 import com.shizuku.openflow.net.StateClient
@@ -84,7 +85,7 @@ fun HomeScreen(
     val running by CaptureEngine.running.collectAsState()
     val selfCheck by CaptureEngine.selfCheck.collectAsState()
     val lastUpload by CaptureEngine.lastUpload.collectAsState()
-    val candidates by CaptureEngine.candidates.collectAsState()
+    val candidates by BiliCaptureSite.candidates.collectAsState()
     val diagnostics by CaptureEngine.diagnostics.collectAsState()
     val restoreStatus by RestoreEngine.status.collectAsState()
     val restoreBusy by RestoreEngine.busy.collectAsState()
@@ -271,7 +272,8 @@ fun HomeScreen(
                         onUseCandidate = { c ->
                             val cur = state
                             if (cur?.title != null) {
-                                CaptureEngine.applyManual(ctx, cur.title, cur.durSec, c.bvid)
+                                BiliCaptureSite.applyManual(ctx, cur.title, cur.durSec, c.bvid)
+                                CaptureEngine.invalidateContent()
                                 Toast.makeText(ctx, "已记住 ${c.bvid}", Toast.LENGTH_SHORT).show()
                             }
                         },
@@ -290,8 +292,8 @@ fun HomeScreen(
                         biliVersion = biliVersion,
                         lastUpload = lastUpload,
                         sampleAgeSec = remember(tick) { CaptureEngine.lastSampleAgeSec() },
-                        biliLoggedIn = remember(tick) { com.shizuku.openflow.net.BiliAuth.loggedIn(ctx) },
-                        biliUid = remember(tick) { com.shizuku.openflow.net.BiliAuth.uid(ctx) },
+                        biliLoggedIn = remember(tick) { com.shizuku.openflow.bili.BiliAuth.loggedIn(ctx) },
+                        biliUid = remember(tick) { com.shizuku.openflow.bili.BiliAuth.uid(ctx) },
                         usageAccess = remember(tick) {
                             com.shizuku.openflow.capture.PageStateProbe.hasPermission(ctx)
                         },
@@ -299,7 +301,7 @@ fun HomeScreen(
                         onOpenUsageSettings = onOpenUsageSettings,
                         onBiliLogin = { showBiliLogin = true },
                         onBiliLogout = {
-                            com.shizuku.openflow.net.BiliAuth.clear(ctx)
+                            com.shizuku.openflow.bili.BiliAuth.clear(ctx)
                             CaptureEngine.log("已退出 B 站登录")
                             tick += 1
                         },

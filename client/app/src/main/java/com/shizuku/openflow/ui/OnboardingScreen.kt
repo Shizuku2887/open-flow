@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.shizuku.openflow.AppPrefs
 import com.shizuku.openflow.R
 import com.shizuku.openflow.capture.PageStateProbe
-import com.shizuku.openflow.net.BiliAuth
+import com.shizuku.openflow.bili.BiliAuth
 import com.shizuku.openflow.net.StateClient
 import com.shizuku.openflow.service.FlowService
 import com.shizuku.openflow.ui.theme.FlowBgBottom

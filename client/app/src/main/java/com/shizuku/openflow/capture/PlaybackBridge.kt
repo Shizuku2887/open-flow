@@ -1,21 +1,22 @@
 package com.shizuku.openflow.capture
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.service.notification.NotificationListenerService
-import com.shizuku.openflow.bili.BiliAdapter
 import com.shizuku.openflow.service.FlowNotificationListener
 
 /**
- * NLS 服务的进程内句柄。
+ * NLS 服务的进程内句柄，以及从系统读「谁在播放」的通用手段。
  *
  * 公开 API 路径：
  *   `MediaSessionManager.getActiveSessions(ComponentName)`
  * 只要本应用是被用户启用的通知监听器，就能拿到 List<MediaController>，
  * 不需要 MEDIA_CONTENT_CONTROL 这个签名级权限。
  *
+ * 这里不认识任何站点：要哪几家的会话/通知，由调用方把包名传进来。
  * Controller 既能读（PlaybackState / MediaMetadata），也能写（TransportControls.seekTo）。
  */
 object PlaybackBridge {
@@ -58,12 +59,13 @@ object PlaybackBridge {
     }
 
     /**
-     * 挑「最像播放器」的那条 B 站会话：
-     * B 站可能同时存在多条 MediaSession（播放器 + 别的），firstOrNull 可能挑到没 metadata 的那条，
-     * 结果就是标题/进度全空。
+     * 挑「最像播放器」的那条目标会话：
+     * 同一个 App 可能同时存在多条 MediaSession（播放器 + 别的），firstOrNull 可能挑到没 metadata 的那条，
+     * 结果就是标题/进度全空，所以按"有没有内容、在不在播"打个分。
      */
-    fun biliController(): MediaController? {
-        val list = sessions().filter { BiliAdapter.isTarget(it.packageName) }
+    fun controllerFor(packages: Collection<String>): MediaController? {
+        val targets = packages.toSet()
+        val list = sessions().filter { it.packageName in targets }
         if (list.isEmpty()) return null
         if (list.size == 1) return list.first()
         return list.maxByOrNull { c ->
@@ -71,14 +73,14 @@ object PlaybackBridge {
             val md = try { c.metadata } catch (t: Throwable) { null }
             var score = 0
             if (md != null) score += 5
-            if (BiliAdapter.title(md) != null) score += 1
+            if (MediaFacts.title(md) != null) score += 1
             if (st != null) score += 1
             when (st?.state) {
                 android.media.session.PlaybackState.STATE_PLAYING -> score += 3
                 android.media.session.PlaybackState.STATE_BUFFERING -> score += 2
                 android.media.session.PlaybackState.STATE_PAUSED -> score += 1
             }
-            if (BiliAdapter.mediaId(md) != null) score += 2
+            if (MediaFacts.mediaId(md) != null) score += 2
             if (st != null && st.position > 0L) score += 1
             score
         }
@@ -86,18 +88,19 @@ object PlaybackBridge {
 
     fun allPackages(): List<String> = sessions().mapNotNull { it.packageName }
 
-    /** B 站通知的 (title, text)，会话 metadata 缺失时的兜底信息源 */
-    fun biliNotificationSnapshot(): Pair<String?, String?>? {
+    /** 目标包里当前的通知 (title, text)；没有就返回 null。会话 metadata 缺失时的兜底信息源。 */
+    fun notificationFor(packages: Collection<String>): Pair<String?, String?>? {
         val svc = listener ?: return null
+        val targets = packages.toSet()
         return try {
             val list = svc.activeNotifications ?: return null
-            val noti = list.firstOrNull { it.packageName == BiliAdapter.PKG } ?: return null
+            val noti = list.firstOrNull { it.packageName in targets } ?: return null
             val extras = noti.notification?.extras ?: return null
-            val title = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim()
+            val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
             val text = (
-                extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()
-                    ?: extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT)?.toString()
-                    ?: extras.getCharSequence(android.app.Notification.EXTRA_SUB_TEXT)?.toString()
+                extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+                    ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+                    ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
                 )?.trim()
             title to text
         } catch (t: Throwable) {
@@ -106,20 +109,20 @@ object PlaybackBridge {
         }
     }
 
-    /** B 站通知里的标题（会话 metadata 被清空时的兜底） */
-    fun biliNotificationText(): String? {
+    /** 目标包通知里的第一段非空文本 */
+    fun notificationText(packages: Collection<String>): String? {
         val svc = listener ?: return null
+        val targets = packages.toSet()
         return try {
             val list = svc.activeNotifications ?: return null
-            val noti = list.firstOrNull { it.packageName == BiliAdapter.PKG } ?: return null
+            val noti = list.firstOrNull { it.packageName in targets } ?: return null
             val extras = noti.notification?.extras ?: return null
-            val candidates = listOf(
-                android.app.Notification.EXTRA_TITLE,
-                android.app.Notification.EXTRA_TEXT,
-                android.app.Notification.EXTRA_SUB_TEXT,
-                android.app.Notification.EXTRA_BIG_TEXT,
-            )
-            candidates.asSequence()
+            listOf(
+                Notification.EXTRA_TITLE,
+                Notification.EXTRA_TEXT,
+                Notification.EXTRA_SUB_TEXT,
+                Notification.EXTRA_BIG_TEXT,
+            ).asSequence()
                 .mapNotNull { extras.getCharSequence(it)?.toString() }
                 .map { it.trim() }
                 .firstOrNull { it.isNotBlank() }
@@ -133,9 +136,15 @@ object PlaybackBridge {
     fun snapshot(): String {
         if (listener == null) return "listener=null（通知监听未连接）"
         val list = sessions()
-        val noti = biliNotificationSnapshot()
-        val notiText = noti?.let { (t, x) -> listOfNotNull(t, x).joinToString(" | ").take(80) } ?: "-"
-        val head = "biliNoti=${if (noti != null) "1" else "0"} notiText=$notiText"
+        val notiPackages = try {
+            listener?.activeNotifications
+                ?.mapNotNull { it.packageName }
+                ?.distinct()
+                .orEmpty()
+        } catch (t: Throwable) {
+            emptyList()
+        }
+        val head = "noti=[${notiPackages.joinToString(",")}]"
         if (list.isEmpty()) {
             return "$head sessions=0" + (lastError?.let { " err=$it" } ?: "")
         }

@@ -1,4 +1,4 @@
-package com.shizuku.openflow.net
+package com.shizuku.openflow.bili
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec

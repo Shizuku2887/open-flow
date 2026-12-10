@@ -40,23 +40,54 @@
 
 ## 二、代码地图
 
-客户端：
+客户端（`app/src/main/java/com/shizuku/openflow/`）：
 
-| 路径 | 职责 |
-|---|---|
-| `bili/BiliAdapter.kt` | 抗改版隔离层：包名、mediaId、duration、track、actions 全收在这一个文件；含 `dumpMetadata` 与 `aidCandidates` |
-| `bili/BiliApi.kt` | 内容翻译：`view?aid=` / `view?bvid=` / `search/type`，带缓存与 1.5s 限速、标题相似度校验 |
-| `capture/PlaybackBridge.kt` | `MediaSessionManager.getActiveSessions()` 拿 `MediaController` |
-| `capture/CaptureEngine.kt` | 采样循环：锚点推算 -> 内容解析 -> 发布状态 -> 定时上报 -> 执行 `pause` |
-| `net/StateClient.kt` | 后端客户端：注册 / 上报 / 名单 / 接管（`HttpURLConnection`） |
-| `restore/RestoreEngine.kt` | 接管：打开 -> 等 session -> `seekTo` -> `play` -> 通知后端（失败退浏览器） |
-| `service/FlowNotificationListener.kt` | 通知使用权服务（唯一权限入口） |
-| `service/FlowService.kt` | 前台服务 + 常驻通知（保活） |
-| `ui/HomeScreen.kt` | 底部导航（4 个分页）与共享状态 |
-| `ui/OnboardingScreen.kt` | 首次启动 5 步引导（后端 / 权限 / 匹配码 / B 站登录 / 完成） |
-| `AppPrefs.kt` | 全部本地配置（后端、token、`onboarded`、采样与上报间隔、覆盖记忆） |
-| `ui/pages/*.kt` | 接续 / 本机 / 诊断 / 设置 四页 |
-| `ui/Common.kt` | 卡片、状态行、时间格式化、复制、权限检测等公共件 |
+| 路径 | 职责 | 属于 |
+|---|---|---|
+| `capture/CaptureEngine.kt` | 采样循环：读会话 → 组装 `FlowState` → 节流上报 → 执行远端命令；闲置/小窗续报的判定 | **通用** |
+| `capture/CaptureSite.kt` | 站点适配接口 + `SiteContent`：采集层只认这个，不认具体哪家 App | **通用** |
+| `capture/MediaFacts.kt` | 标准 `MediaMetadata` / `PlaybackState` 的读取、进度外推、seek 能力、metadata dump | **通用** |
+| `capture/PlaybackBridge.kt` | `MediaSessionManager.getActiveSessions()` 拿 `MediaController`；按包名挑"最像播放器"的一条；读任意包的通知 | **通用** |
+| `capture/PageStateProbe.kt` | `UsageStatsManager` 读前台包名 + 最近一次 `ACTIVITY_RESUMED` 时刻 | **通用** |
+| `capture/AudioProbe.kt` | 系统有没有在放声音（拿不到会话时的旁证） | **通用** |
+| `bili/BiliCaptureSite.kt` | `CaptureSite` 的 B 站实现：直播判定、内容解析链、房间号反查、通知兜底 | **B 站特供** |
+| `bili/BiliAdapter.kt` | 抗改版隔离层：包名、`ARTIST=UP`、`DISPLAY_SUBTITLE=房名`、`/bfs/live/`、mediaId→aid 编码 | **B 站特供** |
+| `bili/BiliLease.kt` | 直播房间租约：进入时刻配对 + 本页面内固定 + 失效条件 | **B 站特供** |
+| `bili/BiliPages.kt` | Activity 类名 → 页面类型（LiveRoom / Detail / MainActivity） | **B 站特供** |
+| `bili/BiliApi.kt` | 内容翻译：`view?aid=` / `view?bvid=` / `search/type`，带缓存与 1.5s 限速、标题相似度校验 | **B 站特供** |
+| `bili/BiliAuth.kt` | B 站登录 cookie（Keystore 加密存放） | **B 站特供** |
+| `bili/BiliHistory.kt` | 观看历史接口（账号级，房间号反查用） | **B 站特供** |
+| `net/StateClient.kt` | 后端客户端：注册 / 上报 / 名单 / 接管（`HttpURLConnection`） | **通用** |
+| `restore/RestoreEngine.kt` | 接管：打开 -> 等 session -> `seekTo` -> `play` -> 通知后端（失败退浏览器） | B 站 |
+| `service/FlowNotificationListener.kt` | 通知使用权服务（唯一权限入口） | — |
+| `service/FlowService.kt` | 前台服务 + 常驻通知（保活），并在这里把 `BiliCaptureSite` 注入 `CaptureEngine` | — |
+| `ui/HomeScreen.kt` | 底部导航（4 个分页）与共享状态 | — |
+| `ui/OnboardingScreen.kt` | 首次启动引导（后端 / 权限 / 匹配码 / B 站登录 / 完成） | — |
+| `AppPrefs.kt` | 全部本地配置（后端、token、`onboarded`、采样与上报间隔、覆盖记忆） | — |
+| `ui/pages/*.kt` | 接续 / 本机 / 诊断 / 设置 四页 | — |
+| `ui/Common.kt` | 卡片、状态行、时间格式化、复制、权限检测等公共件 | — |
+
+### 采集方式的分界
+
+采集手段按"换一个站点还能不能用"分成两半：
+
+| 手段 | 通用 / 特供 | 在哪 |
+|---|---|---|
+| NLS 拿 `MediaSession`（不需要签名权限） | 通用 | `capture/PlaybackBridge` |
+| 会话里的标题/时长/进度锚点/seek 能力（标准 metadata key） | 通用 | `capture/MediaFacts` |
+| 通知文本（`EXTRA_TITLE/TEXT`，小窗、会话丢失时兜底） | 通用 | `capture/PlaybackBridge` |
+| `UsageStats` 前台包名 + 进入页面时刻 | 通用 | `capture/PageStateProbe` |
+| 系统音频占用（`isMusicActive`，整机判断） | 通用 | `capture/AudioProbe` |
+| 采样/上报节流、闲置判定、10 分钟续报 | 通用 | `capture/CaptureEngine` |
+| `FlowState` 组装、`/api/flow` 上报、设备注册、`pause` 命令 | 通用 | `capture/CaptureEngine` + `net/StateClient` |
+| 包名白名单、`ARTIST`/`DISPLAY_SUBTITLE` 的语义、`/bfs/live/` 封面 | B 站 | `bili/BiliAdapter` |
+| `ACTIVITY_RESUMED.className` 的解释（LiveRoom/Detail/MainActivity） | B 站 | `bili/BiliPages` |
+| mediaId → aid / BV、标题+时长搜索、人工校正 | B 站 | `bili/BiliCaptureSite` |
+| 直播房间号反查（直播搜索 → UP→mid→room） | B 站 | `bili/BiliCaptureSite` |
+| 观看历史配对 + 房间租约 | B 站 | `bili/BiliLease` (+ `bili/BiliHistory`) |
+
+想加第二个站点（比如某音乐 App）时：只写一个 `CaptureSite` 实现，
+在 `FlowService` 里换掉注入的那个对象即可，`capture/` 一行都不用动。
 
 后端：
 
@@ -227,7 +258,7 @@ mediaId = 1177510079378050
 ```
 
 `BiliAdapter.aidCandidates()` 给 `[mediaId/10, mediaId]`（16 位以上先试 /10），
-`CaptureEngine` 用 metadata 的 DURATION 做 ±3s 二次校验挑出正确那个，`pageHint()` 还原分P。
+`BiliCaptureSite.resolveContent` 用 metadata 的 DURATION 做 ±3s 二次校验挑出正确那个，`pageHint()` 还原分P。
 
 ### 兜底链（mediaId 不出现或解不出时）
 
@@ -270,7 +301,8 @@ DURATION=0  SEEKACTIONS 无 SEEK_TO
 
 ## 七之三、页面类型判定 + 观看历史同步直播间
 
-**页面类型**（`PageStateProbe`）靠 `UsageStatsManager` 的 `ACTIVITY_RESUMED.className`：
+**页面类型**靠 `UsageStatsManager` 的 `ACTIVITY_RESUMED.className`：读事件是通用的
+（`capture/PageStateProbe`），"哪个类名算什么页面"是 B 站口径（`bili/BiliPages`）：
 
 ```
 LiveRoomActivityV3            → LIVE
@@ -294,7 +326,7 @@ MainActivityV2                → BROWSE（不发布）
 只有当"没有会话、也没有通知"时才上报 `active=false / play_state=0` 并清掉房间租约；
 这条上报不受节流限制。没有「使用情况访问」权限时判断不了前台，会给 10 秒缓冲再报闲置。
 
-**直播房间租约**（`CaptureEngine.ensureLiveLease`）：历史是**账号级、后写覆盖**的，
+**直播房间租约**（`bili/BiliLease.kt` 的 `LiveLeaseTracker.ensure`）：历史是**账号级、后写覆盖**的，
 直接取"最新一条"会让先进入的设备被后进入的设备顶掉（两台播不同直播间就串台）。
 所以改成配对 + 固定：
 
@@ -305,7 +337,7 @@ MainActivityV2                → BROWSE（不发布）
 - **失效**：进入新的直播页（RESUMED 时刻前进）、UP 变了、直播停 5 分钟、租约到期；
   `strong` 租约不因房名被主播改掉而失效，`weak` 租约要求内容一直对得上。
 
-**观看历史**（`BiliHistory`）需要 B 站登录：App 内 `passport.bilibili.com` 扫码，cookie 用
+**观看历史**（`bili/BiliHistory.kt`）需要 B 站登录：App 内 `passport.bilibili.com` 扫码，cookie 用
 Keystore AES-GCM 加密存本机；只调 `/x/web-interface/history/cursor`。
 
 实测：直播间页 `room=27841685《火车司机第一视角…》`；切到没看过的直播间会重新配对，

@@ -8,6 +8,8 @@ import android.os.SystemClock
 import com.shizuku.openflow.AppPrefs
 import com.shizuku.openflow.bili.BiliAdapter
 import com.shizuku.openflow.bili.BiliApi
+import com.shizuku.openflow.bili.BiliCaptureSite
+import com.shizuku.openflow.capture.MediaFacts
 import com.shizuku.openflow.capture.PlaybackBridge
 import com.shizuku.openflow.capture.CaptureEngine
 import com.shizuku.openflow.model.FlowState
@@ -164,10 +166,10 @@ object RestoreEngine {
             }
 
             // 3. seekTo + play
-            val controller = PlaybackBridge.biliController()
+            val controller = PlaybackBridge.controllerFor(BiliCaptureSite.packages)
                 ?: return fail("会话在 seek 前消失")
             val st = controller.playbackState
-            if (!BiliAdapter.canSeek(st)) {
+            if (!MediaFacts.canSeek(st)) {
                 return fail("当前会话不支持 ACTION_SEEK_TO，请手动拖到 ${posSec.toLong()}s")
             }
             val targetMs = (posSec * 1000).toLong().coerceAtLeast(0L)
@@ -179,7 +181,7 @@ object RestoreEngine {
             delay(1200)
             val after = controller.playbackState
             val landed = after?.let {
-                BiliAdapter.estimatePositionMs(it, SystemClock.elapsedRealtime())
+                MediaFacts.estimatePositionMs(it, SystemClock.elapsedRealtime())
             } ?: -1L
             val drift = if (landed >= 0) abs(landed - targetMs) / 1000.0 else -1.0
 
@@ -246,7 +248,7 @@ object RestoreEngine {
             }
             CaptureEngine.log("尝试打开 $uri")
             if (waitForLiveSession(15_000)) {
-                PlaybackBridge.biliController()?.transportControls?.play()
+                PlaybackBridge.controllerFor(BiliCaptureSite.packages)?.transportControls?.play()
                 return finishLive(ctx, roomId)
             }
             CaptureEngine.log("$uri 打开后 15 秒内没进入直播间")
@@ -256,7 +258,7 @@ object RestoreEngine {
         if (openUri(ctx, webUrl)) {
             CaptureEngine.log("尝试打开 $webUrl")
             if (waitForLiveSession(8_000)) {
-                PlaybackBridge.biliController()?.transportControls?.play()
+                PlaybackBridge.controllerFor(BiliCaptureSite.packages)?.transportControls?.play()
                 return finishLive(ctx, roomId)
             }
         }
@@ -322,11 +324,11 @@ object RestoreEngine {
     private suspend fun waitForLiveSession(timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val controller = PlaybackBridge.biliController()
+            val controller = PlaybackBridge.controllerFor(BiliCaptureSite.packages)
             if (controller != null) {
                 val md = controller.metadata
                 if (BiliAdapter.isLiveMeta(md)) {
-                    CaptureEngine.log("直播间已就绪：${BiliAdapter.title(md) ?: "-"}")
+                    CaptureEngine.log("直播间已就绪：${MediaFacts.title(md) ?: "-"}")
                     return true
                 }
             }
@@ -352,13 +354,13 @@ object RestoreEngine {
     private suspend fun waitForSession(bvid: String, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val c = PlaybackBridge.biliController()
+            val c = PlaybackBridge.controllerFor(BiliCaptureSite.packages)
             if (c != null) {
                 val st = c.playbackState
                 val md = c.metadata
-                val dur = BiliAdapter.durationMs(md)
-                val id = BiliAdapter.mediaId(md)
-                val title = BiliAdapter.title(md)
+                val dur = MediaFacts.durationMs(md)
+                val id = MediaFacts.mediaId(md)
+                val title = MediaFacts.title(md)
                 val looksReady = st != null && st.state != 0 &&
                     (dur > 0 || !id.isNullOrBlank() || !title.isNullOrBlank())
                 if (looksReady) {

@@ -2,35 +2,19 @@ package com.shizuku.openflow.bili
 
 import android.content.Context
 import android.media.MediaMetadata
-import android.media.session.MediaController
-import android.media.session.PlaybackState
-import android.os.SystemClock
+import com.shizuku.openflow.capture.MediaFacts
 
 /**
- * 抗改版隔离层：B 站所有「不确定点」都收在这一个文件里。
+ * 抗改版隔离层：B 站所有「metadata 约定」都收在这一个文件里。
  *
- * B 站改了 metadata key / actions / package name，只需要改这里，
- * 上层采集与复现逻辑不用动。
+ * 只放 B 站自己的口径 —— 标准 key 的读取（标题/时长/进度外推）在 `capture/MediaFacts`，
+ * 采集编排在 `capture/CaptureEngine`。B 站改了 metadata key / aid 编码 / 包名，只需要改这里。
  */
 object BiliAdapter {
     const val PKG = "tv.danmaku.bili"
-    private const val PKG_ALT = "tv.danmaku.bilibili"
+    const val PKG_ALT = "tv.danmaku.bilibili"
 
     fun isTarget(pkg: String?): Boolean = pkg == PKG || pkg == PKG_ALT
-
-    fun mediaId(md: MediaMetadata?): String? =
-        md?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)?.takeIf { it.isNotBlank() }
-
-    fun title(md: MediaMetadata?): String? {
-        val t = md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
-        if (t != null) return t
-        return md?.description?.let { d ->
-            val desc = d.description?.toString()?.takeIf { it.isNotBlank() }
-            val sub = d.subtitle?.toString()?.takeIf { it.isNotBlank() }
-            val name = d.title?.toString()?.takeIf { it.isNotBlank() }
-            name ?: desc ?: sub
-        }
-    }
 
     fun subtitle(md: MediaMetadata?): String? =
         md?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
@@ -69,44 +53,10 @@ object BiliAdapter {
         if (title.isNullOrBlank() || !title.contains("正在直播")) return false
 
         // 弱信号必须同时满足：没有时长、mediaId 不是 aid（视频的 mediaId 是 15+ 位数字）
-        val dur = durationMs(md)
-        val id = mediaId(md)
+        val dur = MediaFacts.durationMs(md)
+        val id = MediaFacts.mediaId(md)
         val idLooksLikeAid = id != null && id.length >= 15 && id.all { it.isDigit() }
         return dur <= 0L && !idLooksLikeAid
-    }
-
-    fun durationMs(md: MediaMetadata?): Long =
-        try {
-            md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        } catch (t: Throwable) {
-            0L
-        }
-
-    /** 部分版本填了，不确定；填了就能直接定位第几 P。 */
-    fun trackNumber(md: MediaMetadata?): Int =
-        try {
-            (md?.getLong(MediaMetadata.METADATA_KEY_TRACK_NUMBER) ?: 0L).toInt()
-        } catch (t: Throwable) {
-            0
-        }
-
-    fun canSeek(state: PlaybackState?): Boolean =
-        state != null && (state.actions and PlaybackState.ACTION_SEEK_TO.toLong()) != 0L
-
-    fun canPlayPause(state: PlaybackState?): Boolean =
-        state != null && (state.actions and PlaybackState.ACTION_PLAY_PAUSE.toLong()) != 0L
-
-    /**
-     * 锚点推算：position 是「上次 setPlaybackState 那一刻」的快照，
-     * 只有 state=PLAYING 时才随时间前进。
-     */
-    fun estimatePositionMs(state: PlaybackState, nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
-        val base = state.position.coerceAtLeast(0L)
-        if (state.state != PlaybackState.STATE_PLAYING) return base
-        val updated = state.lastPositionUpdateTime
-        if (updated <= 0L || nowElapsedMs <= updated) return base
-        val rate = state.playbackSpeed.toDouble()
-        return (base + (nowElapsedMs - updated) * rate).toLong().coerceAtLeast(0L)
     }
 
     /** mediaId 是 117... 这种 64 位 aid。 */
@@ -161,84 +111,10 @@ object BiliAdapter {
         return raw.toLongOrNull()?.takeIf { it > 100 }
     }
 
-    fun selfCheck(controller: MediaController?): String {
-        if (controller == null) return "session=null（B 站未在播放 / 通知使用权未开）"
-        val st = controller.playbackState
-        val md = controller.metadata
-        val keys = try {
-            md?.keySet()?.joinToString(",") ?: "-"
-        } catch (t: Throwable) {
-            "-"
-        }
-        val actions = st?.actions ?: 0L
-        val pos = st?.position ?: -1L
-        val upd = st?.lastPositionUpdateTime ?: -1L
-        val est = if (st != null) estimatePositionMs(st) else -1L
-        return buildString {
-            append("pkg=").append(controller.packageName)
-            append(" state=").append(st?.state ?: -1)
-            append(" speed=").append(st?.playbackSpeed ?: 0f)
-            append(" pos=").append(pos)
-            append(" updated=").append(upd)
-            append(" est=").append(est)
-            append(" actions=0x").append(java.lang.Long.toHexString(actions))
-            append(" seek=").append(canSeek(st))
-            append(" dur=").append(durationMs(md))
-            append(" mediaId=").append(mediaId(md) ?: "-")
-            append(" aidCand=").append(aidCandidates(mediaId(md)).joinToString(","))
-            append(" pHint=").append(pageHint(mediaId(md)) ?: "-")
-            append(" keys=").append(keys)
-        }
-    }
-
     fun versionName(ctx: Context): String = try {
         ctx.packageManager.getPackageInfo(PKG, 0).versionName ?: "?"
     } catch (t: Throwable) {
         "未安装"
-    }
-
-    /**
-     * 全量 metadata 转储。真机上 MEDIA_ID 为空时，靠这个找出 aid/BV 到底藏在哪个 key。
-     */
-    fun dumpMetadata(md: MediaMetadata?): String {
-        if (md == null) return "metadata=null"
-        val sb = StringBuilder()
-        try {
-            for (k in md.keySet()) {
-                var v: String? = null
-                try {
-                    v = md.getText(k)?.toString()
-                } catch (_: Throwable) {
-                }
-                if (v.isNullOrBlank()) try {
-                    v = md.getString(k)
-                } catch (_: Throwable) {
-                }
-                if (v.isNullOrBlank()) {
-                    val l = try {
-                        md.getLong(k)
-                    } catch (_: Throwable) {
-                        0L
-                    }
-                    if (l != 0L) v = l.toString()
-                }
-                if (v.isNullOrBlank()) {
-                    try {
-                        if (md.getBitmap(k) != null) v = "<bitmap>"
-                    } catch (_: Throwable) {
-                    }
-                }
-                sb.append(k).append('=').append(v ?: "-").append('\n')
-            }
-        } catch (t: Throwable) {
-            sb.append("dump error: ").append(t.message).append('\n')
-        }
-        val d = md.description
-        sb.append("desc.title=").append(d?.title ?: "-").append('\n')
-        sb.append("desc.subtitle=").append(d?.subtitle ?: "-").append('\n')
-        sb.append("desc.description=").append(d?.description ?: "-").append('\n')
-        sb.append("desc.extras.keys=").append(d?.extras?.keySet()?.joinToString(",") ?: "-").append('\n')
-        return sb.toString().trim()
     }
 
     private val bvPattern = Regex("BV[0-9A-Za-z]{10}")

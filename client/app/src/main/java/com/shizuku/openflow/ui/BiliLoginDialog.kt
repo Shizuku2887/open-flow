@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.shizuku.openflow.capture.CaptureEngine
-import com.shizuku.openflow.net.BiliAuth
+import com.shizuku.openflow.bili.BiliAuth
 
 /**
  * B 站登录（用于读"观看历史"同步直播间）。

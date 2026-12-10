@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.shizuku.openflow.AppPrefs
 import com.shizuku.openflow.MainActivity
 import com.shizuku.openflow.R
+import com.shizuku.openflow.bili.BiliCaptureSite
 import com.shizuku.openflow.capture.CaptureEngine
 import com.shizuku.openflow.model.FlowState
 import com.shizuku.openflow.widget.FlowWidget
@@ -72,7 +73,7 @@ class FlowService : Service() {
         startAsForeground(buildNotification("正在等待 B 站播放会话…"))
         alive = true
 
-        CaptureEngine.start(applicationContext)
+        CaptureEngine.start(applicationContext, BiliCaptureSite)
 
         scope.launch {
             CaptureEngine.state.collect { st -> updateNotification(st) }
@@ -97,7 +98,7 @@ class FlowService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!CaptureEngine.running.value) CaptureEngine.start(applicationContext)
+        if (!CaptureEngine.running.value) CaptureEngine.start(applicationContext, BiliCaptureSite)
         return START_STICKY
     }
 
