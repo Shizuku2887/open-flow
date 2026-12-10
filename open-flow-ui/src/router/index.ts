@@ -15,6 +15,11 @@ const routes = [
         component: () => import('@/modules/home/views/HomeView.vue'),
       },
       {
+        path: 'flow',
+        // 流转已并入首页，旧链接仍可跳回
+        redirect: '/',
+      },
+      {
         path: 'devices/match',
         name: 'device-match',
         component: () => import('@/modules/device/views/DeviceMatchView.vue'),
@@ -28,6 +33,7 @@ const routes = [
         path: 'users',
         name: 'user-manage',
         component: () => import('@/modules/user/views/UserManageView.vue'),
+        meta: { admin: true },
       },
       {
         path: 'settings',
@@ -59,6 +65,11 @@ router.beforeEach(async (to,from) => {
         name: 'login',
         query: { next: to.fullPath },
       }
+    }
+
+    // 用户管理只有管理员可进
+    if (to.meta.admin && !authStore.isAdmin) {
+      return { name: 'home' }
     }
 
     return true

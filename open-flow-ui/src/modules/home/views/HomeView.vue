@@ -1,6 +1,8 @@
+<script setup lang="ts">
+// 首页即流转：谁在播、接着放、让源端暂停
+import FlowView from '@/modules/flow/views/FlowView.vue'
+</script>
+
 <template>
-  <div>
-    <h1 class="text-lg font-semibold text-slate-900">首页</h1>
-    <p class="mt-1 text-sm text-slate-500">页面建设中</p>
-  </div>
+  <FlowView />
 </template>

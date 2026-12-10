@@ -19,3 +19,8 @@ max_concurrency = 10
 
 [storage]
 image_dir = "./data/images"
+
+# 流转（OpenFlow）：手机端用 POST /api/flow/devices/register 拿设备 token
+[flow]
+# 留空 = 局域网内免口令注册；填了则注册时必须带 X-Register-Secret
+register_secret = ""

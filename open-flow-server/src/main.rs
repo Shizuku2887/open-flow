@@ -27,7 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config: Settings = loader::load_settings().expect("Config loaded failed");
 
     // 3. 启动服务
-    App::new(&config.database).await?.serve(config.server).await?;
+    App::new(&config.database, &config.flow).await?.serve(config.server).await?;
 
     Ok(())
 }

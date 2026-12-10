@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">OpenFlow</string>
+
+    <!-- 桌面小组件 -->
+    <string name="widget_description">显示其他设备正在播放的内容，点一下就能接管。</string>
+    <string name="widget_action_takeover">接管</string>
+    <string name="widget_state_empty">暂无设备在播放</string>
+    <string name="widget_state_no_backend">未配置后端，打开应用完成引导</string>
+    <string name="widget_state_unbound">未绑定账号，打开应用绑定</string>
+    <string name="widget_state_playing_count">%1$d 台在播放</string>
+    <string name="widget_state_offline">设备列表获取失败</string>
+</resources>

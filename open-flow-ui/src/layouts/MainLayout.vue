@@ -1,13 +1,25 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
 import { Home, Radar, MonitorSmartphone, Users, Settings } from 'lucide-vue-next'
+import { useAuthStore } from '@/stores/auth'
 
-const navItems = [
+const auth = useAuthStore()
+
+const baseNavItems = [
   { label: '首页', to: '/', icon: Home },
   { label: '设备匹配', to: '/devices/match', icon: Radar },
   { label: '设备管理', to: '/devices', icon: MonitorSmartphone },
-  { label: '用户管理', to: '/users', icon: Users },
 ]
+
+// 用户管理只有管理员可见
+const navItems = computed(() => {
+  const items = [...baseNavItems]
+  if (auth.isAdmin) {
+    items.push({ label: '用户管理', to: '/users', icon: Users })
+  }
+  return items
+})
 
 const linkClass = (active: boolean) =>
   [

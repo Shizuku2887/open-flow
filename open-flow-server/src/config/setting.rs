@@ -8,6 +8,16 @@ pub struct Settings {
     pub logging: LoggingConfig,
     pub crawler: CrawlerConfig,
     pub storage: StorageConfig,
+    #[serde(default)]
+    pub flow: FlowConfig,
+}
+
+/// 流转（OpenFlow）配置
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct FlowConfig {
+    /// 设备注册口令；留空表示局域网内免口令注册
+    #[serde(default)]
+    pub register_secret: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

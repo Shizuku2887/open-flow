@@ -1,4 +1,4 @@
 pub mod backend;
 pub mod model;
-mod service;
+pub mod service;
 mod repository;

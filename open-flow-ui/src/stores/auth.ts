@@ -1,12 +1,21 @@
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
 import { getCurrentUser } from '@/api/auth'
+import type { ApiResponse } from '@/api/response'
+import type { LoginResponse, Permission, User } from '@/modules/auth/types/auth'
 
 export const useAuthStore = defineStore('auth', () => {
   const initialized = ref(false)
   const isAuthenticated = ref(false)
-  const user = ref(null)
-  const permission = ref(null)
+  const user = ref<User | null>(null)
+  const permission = ref<Permission[] | null>(null)
+
+  /** 管理员 = 拥有 restricted.read（superusers 组） */
+  const isAdmin = computed(() => {
+    const list = permission.value
+    if (!list) return false
+    return list.some((p) => p && p.name === 'restricted.read')
+  })
 
   async function checkAuth() {
     if (initialized.value) {
@@ -14,23 +23,32 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     try {
-      user.value = await getCurrentUser()
-      isAuthenticated.value = true
+      const res = (await getCurrentUser()) as ApiResponse<LoginResponse>
+      if (res && res.code === 200 && res.data) {
+        user.value = res.data.user
+        permission.value = res.data.permission
+        isAuthenticated.value = true
+      } else {
+        user.value = null
+        permission.value = null
+        isAuthenticated.value = false
+      }
     } catch (error) {
       user.value = null
+      permission.value = null
       isAuthenticated.value = false
     } finally {
       initialized.value = true
     }
   }
 
-  function setUser(data: any) {
+  function setUser(data: User) {
     user.value = data
     isAuthenticated.value = true
     initialized.value = true
   }
 
-  function setPermissions(data: any) {
+  function setPermissions(data: Permission[]) {
     permission.value = data
   }
 
@@ -38,12 +56,13 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value
   }
 
-  function getPermission(){
+  function getPermission() {
     return permission.value
   }
 
   function logout() {
     user.value = null
+    permission.value = null
     isAuthenticated.value = false
     initialized.value = true
   }
@@ -53,6 +72,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     user,
     permission,
+    isAdmin,
     checkAuth,
     setUser,
     getUser,

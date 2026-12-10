@@ -64,4 +64,25 @@ impl AppResponse<()> {
             body: ApiResponse::error(40000, message),
         }
     }
+
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            body: ApiResponse::error(40400, message),
+        }
+    }
+
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            body: ApiResponse::error(40300, message),
+        }
+    }
+
+    pub fn internal_error(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            body: ApiResponse::error(50000, message),
+        }
+    }
 }

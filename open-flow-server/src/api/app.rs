@@ -1,4 +1,4 @@
-use super::{auth, protected, restricted};
+use super::{auth, flow::{self}, protected, restricted, users};
 use axum::http::{Method, StatusCode, header};
 use axum_login::{
     AuthManagerLayerBuilder,
@@ -10,18 +10,19 @@ use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer, cookie::time::Dur
 use tracing::info;
 
 use crate::{
-    authentication::backend::Backend, config::setting::{DatabaseConfig, ServerConfig}, infrastructure::database,
+    authentication::backend::Backend, config::setting::{DatabaseConfig, FlowConfig, ServerConfig}, infrastructure::database,
 };
 
 pub struct App {
     db: SqlitePool,
+    flow: FlowConfig,
 }
 
 impl App {
-    pub async fn new(database_config: &DatabaseConfig) -> Result<Self, Box<dyn std::error::Error>> {
+    pub async fn new(database_config: &DatabaseConfig, flow_config: &FlowConfig) -> Result<Self, Box<dyn std::error::Error>> {
         let db = database::init(database_config).await?;
 
-        Ok(Self { db })
+        Ok(Self { db, flow: flow_config.clone() })
     }
 
     pub async fn serve(self, server: ServerConfig) -> Result<(), Box<dyn std::error::Error>> {
@@ -30,8 +31,11 @@ impl App {
             .with_secure(false)
             .with_expiry(Expiry::OnInactivity(Duration::days(1)));
 
-        let backend = Backend::new(self.db);
+        let backend = Backend::new(self.db.clone());
         let auth_layer = AuthManagerLayerBuilder::new(backend, session_layer).build();
+
+        // 流转 API 自己用 X-Device-Token 鉴权，不挂 session 的 require 层
+        let flow_router = flow::router(self.db.clone(), &self.flow);
 
         let unauthorized_handler = SimpleResponseHandler::text(StatusCode::FORBIDDEN, "Forbidden");
 
@@ -71,6 +75,8 @@ impl App {
             .merge(protected::router())
             .route_layer(protected_require)
             .merge(auth::router())
+            .merge(flow_router)
+            .merge(users::router(self.db.clone()))
             .layer(auth_layer)
             .layer(cors);
 
