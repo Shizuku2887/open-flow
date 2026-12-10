@@ -1,9 +1,9 @@
-# OpenFlow 流转 API（open-flow-server / Rust）
+# OpenFlow 流转 API（server/backend / Rust）
 
-手机端（`open-flow-app`）与后端 `open-flow-server` 之间的契约。
+手机端（`client`）与后端 `server/backend` 之间的契约。
 后端实现：`src/api/flow/`；Android 客户端：`app/src/main/java/com/shizuku/openflow/net/StateClient.kt`。
 
-- **服务端**：`open-flow-server`（axum + sqlx/SQLite），默认 `0.0.0.0:3322`（见 `config/default.toml`）
+- **服务端**：`server/backend`（axum + sqlx/SQLite），默认 `0.0.0.0:3322`（见 `config/default.toml`）
 - **路径前缀**：`/api/flow`（与既有 `/api/auth` 并列）
 - **编码**：JSON / UTF-8，**snake_case**
 - **回包信封**：沿用项目既有 `ApiResponse`
@@ -73,7 +73,7 @@
 | 绑定 | 上传时请求体 `device_id` 必须与 token 所属设备一致，否则 401 |
 | 免鉴权 | `GET /healthz`、`/api/auth/*`（后台自己的 session 体系） |
 
-设备通道**不使用** axum-login 的 session cookie；session 只服务 `open-flow-ui` 后台。
+设备通道**不使用** axum-login 的 session cookie；session 只服务 `server/web` 后台。
 
 ---
 
@@ -435,7 +435,7 @@ pos_sec(now) = position_ms / 1000 + (now − ts) × (play_state == 3 ? speed : 0
 ## 6. 时序
 
 ```
-手机A（在播）                    open-flow-server                  手机B（接管）
+手机A（在播）                    server/backend                  手机B（接管）
   │ POST /api/flow/state (5s)        │                                │
   ├─────────────────────────────────>│ upsert(seq) + 取命令            │
   │<──── data.commands: [] ──────────┤                                │

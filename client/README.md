@@ -3,7 +3,7 @@
 把「手机上正在看的 B 站视频 + 进度」流转到另一台设备继续看。
 纯 `MediaSession` 实现：**不注入、不 root、不装系统证书、不用无线 adb**。
 
-本仓库是 Android 客户端（`open-flow-app`）；后端是同级的 **`open-flow-server`（Rust / axum / SQLite）**。
+本仓库是 Android 客户端（`client`）；后端是同级的 **`server/backend`（Rust / axum / SQLite）**。
 
 ## 一、整体结构
 
@@ -17,8 +17,8 @@
         +-----------------+-----------------+
                           | POST /api/flow/state  (5s, X-Device-Token)
                  +--------v-------------+
-                 | open-flow-server     |  状态表 + 命令队列（SQLite）
-                 | /api/flow/...        |  open-flow-ui 读同一份数据
+                 | server/backend     |  状态表 + 命令队列（SQLite）
+                 | /api/flow/...        |  server/web 读同一份数据
                  +--------+-------------+
                           | 点「接管」时现拉一次
         +-----------------v-----------------+
@@ -62,10 +62,10 @@
 
 | 路径 | 职责 |
 |---|---|
-| `open-flow-server/src/api/flow/mod.rs` | 路由 `/api/flow/*` + `/healthz` |
-| `open-flow-server/src/api/flow/handler.rs` | 设备 token 鉴权、状态 upsert、命令队列、takeover |
-| `open-flow-server/src/api/flow/model.rs` | `FlowStatePayload` 等 DTO（snake_case） |
-| `open-flow-server/migrations/20261209001_flow.sql` | `flow_devices` / `flow_states` / `flow_commands` |
+| `server/backend/src/api/flow/mod.rs` | 路由 `/api/flow/*` + `/healthz` |
+| `server/backend/src/api/flow/handler.rs` | 设备 token 鉴权、状态 upsert、命令队列、takeover |
+| `server/backend/src/api/flow/model.rs` | `FlowStatePayload` 等 DTO（snake_case） |
+| `server/backend/migrations/20261209001_flow.sql` | `flow_devices` / `flow_states` / `flow_commands` |
 
 ## 三、界面（6 步引导 + 4 个分页）
 
@@ -113,7 +113,7 @@ B 站登录保持可选，但文案说明了它的真实用途：直播间的 Me
 
 ### 4 个分页
 
-视觉与 `open-flow-ui` 对齐：浅蓝横向渐变底、**96% 白卡片（14dp 圆角 + 10% 蓝灰发丝边 + 自绘柔和阴影）**、
+视觉与 `server/web` 对齐：浅蓝横向渐变底、**96% 白卡片（14dp 圆角 + 10% 蓝灰发丝边 + 自绘柔和阴影）**、
 蓝 `#2563EB` 主色、Slate 文字色、11sp 状态胶囊、蓝青渐变进度条、底部玻璃导航。
 主题固定浅色（不跟随系统深色/动态取色），与网页一致。
 
@@ -133,7 +133,7 @@ B 站登录保持可选，但文案说明了它的真实用途：直播间的 Me
 公用设备（电视等）由管理员在后台「设备管理」里打标。公用设备发起接管时，**不会直接抢播**：
 后端生成待确认请求（60 秒有效），播放方的 App 收到高优先级通知 + 确认弹窗，允许后才排 `pause`。
 
-Web 端（`open-flow-ui`）：**首页就是流转**（`/`），读 `/api/flow/devices` 并 2 秒自动刷新；
+Web 端（`server/web`）：**首页就是流转**（`/`），读 `/api/flow/devices` 并 2 秒自动刷新；
 卡片上可以「继续播放」（网页 `?t=`）、「让源端暂停」（`POST /api/flow/takeover`）、复制链接，
 并可把「发起方」切成某台公用设备，用来验证确认流程；「待我确认」区块可直接允许/拒绝。
 旧链接 `/flow` 会重定向回首页。
@@ -166,7 +166,7 @@ Web 端用后台 session 鉴权，手机端用 `X-Device-Token`，两条路都�
 ### 1. 起后端
 
 ```bash
-cd ../open-flow-server
+cd ../server/backend
 cargo run            # 默认 0.0.0.0:3322，SQLite 在 data/biliflow.db
 ```
 
@@ -376,7 +376,7 @@ compose-bom 2024.09.00（material3 1.3.0）· coroutines 1.9.0
 
 ```bash
 ./gradlew :app:assembleDebug    # app/build/outputs/apk/debug/app-debug.apk
-cd ../open-flow-server && cargo build
+cd ../server/backend && cargo build
 ```
 
 ### 图标与 logo
