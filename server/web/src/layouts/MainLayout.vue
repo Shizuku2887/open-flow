@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
 import { Home, Radar, MonitorSmartphone, Users, Settings } from 'lucide-vue-next'
-import { useAuthStore } from '@/stores/auth'
+import { useAuthStore } from '@/modules/auth/stores/auth'
 
 const auth = useAuthStore()
 

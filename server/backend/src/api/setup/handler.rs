@@ -7,7 +7,7 @@ use axum::{
 };
 use axum_login::AuthzBackend;
 
-use crate::api::auth::model::login_response::LoginResponse;
+use crate::api::auth::model::LoginResponse;
 use crate::api::response::AppResponse;
 use crate::api::setup::model::{SetupRequest, SetupStatusResponse};
 use crate::application::setup::{SetupError, SetupInput, SetupService};

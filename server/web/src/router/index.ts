@@ -1,9 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import MainLayout from '../layouts/MainLayout.vue'
+import MainLayout from '@/layouts/MainLayout.vue'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import SetupLayout from '@/layouts/SetupLayout.vue'
-import { useAuthStore } from '@/stores/auth.ts'
-import { useSetupStore } from '@/stores/setup.ts'
+import { useAuthStore } from '@/modules/auth/stores/auth'
+import { useSetupStore } from '@/modules/setup/stores/setup'
 
 const routes = [
   {
@@ -14,21 +14,17 @@ const routes = [
       {
         path: '',
         name: 'home',
-        component: () => import('@/modules/home/views/HomeView.vue'),
-      },
-      {
-        path: 'flow',
-        redirect: '/',
+        component: () => import('@/modules/flow/views/FlowView.vue'),
       },
       {
         path: 'devices/match',
         name: 'device-match',
-        component: () => import('@/modules/device/views/DeviceMatchView.vue'),
+        component: () => import('@/modules/flow/views/DeviceMatchView.vue'),
       },
       {
         path: 'devices',
         name: 'device-manage',
-        component: () => import('@/modules/device/views/DeviceManageView.vue'),
+        component: () => import('@/modules/flow/views/DeviceManageView.vue'),
       },
       {
         path: 'users',

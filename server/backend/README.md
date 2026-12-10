@@ -11,11 +11,12 @@ src/
 ├── api/                  # 接入层：路由、参数解析、错误映射、响应格式
 │   ├── app.rs            #   组装 Router、CORS、会话层，启动服务
 │   ├── response.rs       #   AppResponse / ApiResponse 统一响应
-│   ├── auth/             #   登录、登出、当前用户
+│   ├── auth/             #   登录、登出、当前用户：mod.rs(路由) + handler.rs + model.rs
 │   ├── setup/            #   初始化引导：mod.rs(路由) + handler.rs + model.rs
 │   ├── users.rs          #   用户管理（管理员）
 │   └── flow/             #   流转：设备上报、接管、WebSocket
 ├── application/          # 用例层：一个业务动作一个 service，编排仓储 + 领域规则
+│   ├── auth/             #   登录：校验凭据 + 取权限（会话 cookie 仍由 api 层建）
 │   └── setup/            #   初始化引导：model(入参/出参) + error + service
 ├── domain/               # 领域层：纯规则与模型，不依赖 axum、不碰 SQL
 │   ├── account.rs        #   用户名/密码规则、分组与权限命名
@@ -25,9 +26,7 @@ src/
 ├── infrastructure/       # 基础设施：连接池与迁移、通用表（如 app_settings）
 │   └── repository/
 ├── common/               # 无业务含义的小工具（时间等）
-├── config/               # 配置加载（config/default.toml）
-├── middleware/           # 预留
-└── scheduler/            # 预留
+└── config/               # 配置加载（config/default.toml）
 ```
 
 ## 加新功能的落点

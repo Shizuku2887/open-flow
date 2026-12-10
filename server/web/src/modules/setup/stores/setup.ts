@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { fetchSetupStatus } from '@/modules/setup/api/setup'
-import type { SetupStatus } from '@/modules/setup/types/setup'
+import { fetchSetupStatus } from '../api/setup'
+import type { SetupStatus } from '../types/setup'
 
 /**
  * unknown     还没问过后端

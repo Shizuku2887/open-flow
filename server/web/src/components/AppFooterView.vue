@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 应用底栏：登录页、引导页共用（版本号来自 vite define）
 const version = __APP_VERSION__
 </script>
 

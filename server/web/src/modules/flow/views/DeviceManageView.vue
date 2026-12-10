@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { MonitorSmartphone, RefreshCw, Trash2, Tv, UserRound } from 'lucide-vue-next'
-import { deleteDevice, fetchDevices, updateDevice } from '@/modules/flow/api/flow'
-import type { FlowState } from '@/modules/flow/types/flow'
-import LiveBadge from '@/components/LiveBadge.vue'
-import { useLiveStore } from '@/stores/live'
+import { deleteDevice, fetchDevices, updateDevice } from '../api/flow'
+import type { FlowState } from '../types/flow'
+import LiveBadge from '../components/LiveBadge.vue'
+import { useLiveStore } from '../stores/live'
 
 const devices = ref<FlowState[]>([])
 const loading = ref(false)

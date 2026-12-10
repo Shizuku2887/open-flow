@@ -2,10 +2,10 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { CheckCircle2, ClipboardCopy, KeyRound, MonitorSmartphone, RefreshCw } from 'lucide-vue-next'
-import { createPairing, fetchDevices, fetchPairings } from '@/modules/flow/api/flow'
-import type { FlowState, PairingCreate, PairingInfo } from '@/modules/flow/types/flow'
-import LiveBadge from '@/components/LiveBadge.vue'
-import { useLiveStore } from '@/stores/live'
+import { createPairing, fetchDevices, fetchPairings } from '../api/flow'
+import type { FlowState, PairingCreate, PairingInfo } from '../types/flow'
+import LiveBadge from '../components/LiveBadge.vue'
+import { useLiveStore } from '../stores/live'
 
 const devices = ref<FlowState[]>([])
 const pairings = ref<PairingInfo[]>([])

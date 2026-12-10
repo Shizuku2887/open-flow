@@ -10,9 +10,9 @@ import {
   UsersRound,
   X,
 } from 'lucide-vue-next'
-import { createUser, deleteUser, fetchGroups, fetchUsers, updateUser } from '@/api/user'
-import type { AdminUser, UserGroup } from '@/api/user'
-import { useAuthStore } from '@/stores/auth'
+import { createUser, deleteUser, fetchGroups, fetchUsers, updateUser } from '../api/user'
+import type { AdminUser, UserGroup } from '../types/user'
+import { useAuthStore } from '@/modules/auth/stores/auth'
 
 type Dialog = 'create' | 'groups' | 'password' | null
 

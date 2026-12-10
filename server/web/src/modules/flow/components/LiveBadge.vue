@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 实时连接的小圆点：绿=推送已连上，黄=正在连/重连（此时页面退化成 8 秒慢轮询）
 import { computed } from 'vue'
-import { useLiveStore } from '@/stores/live'
+import { useLiveStore } from '../stores/live'
 
 const live = useLiveStore()
 

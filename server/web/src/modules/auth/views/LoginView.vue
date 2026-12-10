@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { AlertCircle, User, Lock, Eye, EyeOff, LoaderCircle } from 'lucide-vue-next'
-import { handleSubmit } from '../api/auth'
+import { useAuthStore } from '../stores/auth'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
 
 const username = ref('')
 const password = ref('')
@@ -19,7 +24,11 @@ async function onSubmit() {
   error.value = ''
   loading.value = true
   try {
-    await handleSubmit(username.value, password.value)
+    await auth.signIn({ username: username.value, password: password.value })
+
+    // 带着 next 进来的，登录后回到原来想去的地方
+    const next = route.query.next
+    await router.replace(typeof next === 'string' ? next : '/')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '登录失败，请稍后再试'
   } finally {

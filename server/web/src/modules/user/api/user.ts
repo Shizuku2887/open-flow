@@ -1,19 +1,6 @@
-import { http } from './http'
-import type { ApiResponse } from './response'
-
-export interface AdminUser {
-  id: number
-  username: string
-  device_count: number
-  permissions: string[]
-  groups: string[]
-  is_admin: boolean
-}
-
-export interface UserGroup {
-  name: string
-  permissions: string[]
-}
+import { http } from '@/api/http'
+import type { ApiResponse } from '@/api/response'
+import type { AdminUser, UserGroup } from '../types/user'
 
 async function unwrap<T>(p: Promise<{ data: ApiResponse<T> }>): Promise<T> {
   const { data } = await p

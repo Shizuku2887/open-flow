@@ -13,7 +13,7 @@ import {
   UserRound,
 } from 'lucide-vue-next'
 import { config } from '@/config'
-import { useAuthStore } from '@/stores/auth'
+import { useAuthStore } from '@/modules/auth/stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -68,12 +68,8 @@ async function copyText(text: string, tag: string) {
 
 async function logout() {
   if (!window.confirm('确定退出登录？退出后需要重新输入账号密码。')) return
-  try {
-    await fetch(apiRoot.value + '/api/auth/logout', { credentials: 'include' })
-  } catch {
-    /* 后端不可达也要清本地会话 */
-  }
-  auth.logout()
+  // 后端清会话失败也要清本地状态，所以 signOut 内部吞掉请求错误
+  await auth.signOut()
   await router.replace({ name: 'login' })
 }
 

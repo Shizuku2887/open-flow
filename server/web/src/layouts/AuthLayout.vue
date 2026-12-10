@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import LoginFooterView from '@/modules/auth/views/LoginFooterView.vue';
-import LoginView from '@/modules/auth/views/LoginView.vue'
+import AppFooterView from '@/components/AppFooterView.vue'
+import LoginView from '../modules/auth/views/LoginView.vue'
 </script>
 
 <template>
@@ -12,7 +12,7 @@ import LoginView from '@/modules/auth/views/LoginView.vue'
 
     <!-- 底栏：一行灰字，不抢焦点 -->
     <footer class="shrink-0 border-t border-slate-100 px-5 py-2 sm:px-8">
-      <LoginFooterView />
+      <AppFooterView />
     </footer>
   </div>
 </template>

@@ -9,8 +9,8 @@ import {
   takeover,
 } from '../api/flow'
 import type { FlowState, TakeoverRequestRow } from '../types/flow'
-import LiveBadge from '@/components/LiveBadge.vue'
-import { useLiveStore } from '@/stores/live'
+import LiveBadge from '../components/LiveBadge.vue'
+import { useLiveStore } from '../stores/live'
 
 const devices = ref<FlowState[]>([])
 const requests = ref<TakeoverRequestRow[]>([])

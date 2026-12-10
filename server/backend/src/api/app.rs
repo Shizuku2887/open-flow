@@ -29,7 +29,7 @@ impl App {
             .with_expiry(Expiry::OnInactivity(Duration::days(1)));
 
         let backend = Backend::new(self.db.clone());
-        let auth_layer = AuthManagerLayerBuilder::new(backend, session_layer).build();
+        let auth_layer = AuthManagerLayerBuilder::new(backend.clone(), session_layer).build();
 
         // 流转 API 自己用 X-Device-Token 鉴权，不占 session；
         // 用户管理接口在 users.rs 里自查 restricted.read（superusers 组）。
@@ -54,7 +54,7 @@ impl App {
             ])
             .allow_credentials(true);
 
-        let app = auth::router()
+        let app = auth::router(backend)
             .merge(flow_router)
             .merge(users::router(self.db.clone()))
             // 初始化引导不挂登录：必须能在任何登录之前调用

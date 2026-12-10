@@ -1,9 +1,9 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { getCurrentUser } from '@/api/auth'
-import type { ApiResponse } from '@/api/response'
-import type { LoginResponse, Permission, User } from '@/modules/auth/types/auth'
+import { fetchCurrentUser, login, logout } from '../api/auth'
+import type { Credentials, LoginResponse, Permission, User } from '../types/auth'
 
+/** 登录态。只做「状态 + 请求编排」，页面跳转由调用方决定。 */
 export const useAuthStore = defineStore('auth', () => {
   const initialized = ref(false)
   const isAuthenticated = ref(false)
@@ -17,54 +17,50 @@ export const useAuthStore = defineStore('auth', () => {
     return list.some((p) => p && p.name === 'restricted.read')
   })
 
-  async function checkAuth() {
-    if (initialized.value) {
-      return
-    }
-
-    try {
-      const res = (await getCurrentUser()) as ApiResponse<LoginResponse>
-      if (res && res.code === 200 && res.data) {
-        user.value = res.data.user
-        permission.value = res.data.permission
-        isAuthenticated.value = true
-      } else {
-        user.value = null
-        permission.value = null
-        isAuthenticated.value = false
-      }
-    } catch (error) {
-      user.value = null
-      permission.value = null
-      isAuthenticated.value = false
-    } finally {
-      initialized.value = true
-    }
-  }
-
-  function setUser(data: User) {
-    user.value = data
+  /** 登录 / 初始化成功后写入会话（后端返回的结构与登录同构） */
+  function adopt(data: LoginResponse) {
+    user.value = data.user
+    permission.value = data.permission ?? []
     isAuthenticated.value = true
     initialized.value = true
   }
 
-  function setPermissions(data: Permission[]) {
-    permission.value = data
-  }
-
-  function getUser() {
-    return user.value
-  }
-
-  function getPermission() {
-    return permission.value
-  }
-
-  function logout() {
+  function clear() {
     user.value = null
     permission.value = null
     isAuthenticated.value = false
     initialized.value = true
+  }
+
+  /** 路由守卫用：进程内只问一次后端 */
+  async function checkAuth() {
+    if (initialized.value) return
+
+    try {
+      const data = await fetchCurrentUser()
+      if (data) adopt(data)
+      else clear()
+    } catch {
+      clear()
+    }
+  }
+
+  /** 登录：请求 + 写状态；成功后返回后端给的账号与权限 */
+  async function signIn(credentials: Credentials): Promise<LoginResponse> {
+    const username = credentials.username.trim()
+    if (!username || !credentials.password) {
+      throw new Error('请输入用户名和密码')
+    }
+
+    const data = await login({ username, password: credentials.password })
+    adopt(data)
+    return data
+  }
+
+  /** 退出：先让后端清会话，再清本地状态 */
+  async function signOut() {
+    await logout()
+    clear()
   }
 
   return {
@@ -74,10 +70,8 @@ export const useAuthStore = defineStore('auth', () => {
     permission,
     isAdmin,
     checkAuth,
-    setUser,
-    getUser,
-    setPermissions,
-    getPermission,
-    logout,
+    signIn,
+    signOut,
+    adopt,
   }
 })

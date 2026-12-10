@@ -18,7 +18,6 @@ pub const ADMIN_GROUP: &str = "superusers";
 /// 管理员权限名
 pub const ADMIN_PERMISSION: &str = "restricted.read";
 
-/// 账号规则不满足的情况。文案直接面向用户，前端引导页用的是同一套措辞。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleError {
     UsernameLength,

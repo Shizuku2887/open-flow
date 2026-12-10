@@ -17,8 +17,8 @@ import {
 } from 'lucide-vue-next'
 import { SetupConflictError, submitSetup } from '../api/setup'
 import type { SetupStep } from '../types/setup'
-import { useSetupStore } from '@/stores/setup'
-import { useAuthStore } from '@/stores/auth'
+import { useSetupStore } from '../stores/setup'
+import { useAuthStore } from '@/modules/auth/stores/auth'
 
 const router = useRouter()
 const route = useRoute()
@@ -120,8 +120,7 @@ async function finish() {
       username: username.value.trim(),
       password: password.value,
     })
-    auth.setUser(result.user)
-    auth.setPermissions(result.permission || [])
+    auth.adopt(result)
     setup.markConfigured()
     doneUsername.value = result.user.username
     password.value = ''

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import LoginFooterView from '@/modules/auth/views/LoginFooterView.vue'
-import SetupView from '@/modules/setup/views/SetupView.vue'
+import AppFooterView from '@/components/AppFooterView.vue'
+import SetupView from '../modules/setup/views/SetupView.vue'
 </script>
 
 <template>
@@ -11,7 +11,7 @@ import SetupView from '@/modules/setup/views/SetupView.vue'
     </main>
 
     <footer class="shrink-0 border-t border-slate-100 px-5 py-2 sm:px-8">
-      <LoginFooterView />
+      <AppFooterView />
     </footer>
   </div>
 </template>
